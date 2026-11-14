@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/static/js/server-check.js"></script>
+  <meta name="theme-color" content="#63428c">
+  <meta name="description" content="FreshCart — your everyday groceries, thoughtfully picked and delivered to your door.">
+  <title>FreshCart — A little fresher, every day.</title>
+  <link rel="icon" href="/static/images/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/bootstrap.min.css">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="stylesheet" href="/static/css/storefront.css">
+  <script defer src="/static/js/chart.umd.js"></script>
+  <script defer src="/static/js/app.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="announcement"><div class="shell announcement-inner"><span><span data-icon="truck"></span> A little hello, a fresh beginning. <strong>Free delivery on orders $35+</strong></span><span class="announcement-right">Fresh picks. Fair prices. Every day. <span class="tiny-leaf">✦</span></span></div></div>
+<header class="site-header">
+  <div class="shell header-main">
+    <a class="brand" href="#/" aria-label="FreshCart home"><span class="brand-mark"><svg viewBox="0 0 36 40" aria-hidden="true"><path d="M10 18C1 12 4 2 4 2s13-1 17 11C22 2 33 0 33 0s4 18-11 23v13h-6V23z" fill="currentColor"/></svg></span><span>fresh<span>cart</span><small>GOOD FOOD. GOOD DAYS.</small></span></a>
+    <form id="search-form" class="search-box" role="search"><span data-icon="search"></span><input id="search-input" type="search" placeholder="What’s on your grocery list?" aria-label="Search groceries"><button class="search-submit" type="submit">Search</button></form>
+    <div class="header-actions"><button class="account-button" id="account-button"><span class="action-circle" data-icon="user"></span><span class="account-label"><small>Welcome to FreshCart</small><strong id="account-label">Sign in / Register</strong></span></button><a class="header-saved" href="#/saved" aria-label="Saved products"><span data-icon="heart"></span><b id="saved-count">0</b></a><span class="action-divider"></span><button id="cart-button" class="cart-button" aria-label="Open shopping cart"><span class="cart-icon"><span data-icon="bag"></span><b id="cart-count">0</b></span><span><small>Your basket</small><strong id="cart-total">$0.00</strong></span></button><button id="menu-button" class="icon-button" aria-label="Toggle navigation menu" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button></div>
+  </div>
+  <div class="nav-border"><div class="shell nav-row"><div class="category-menu"><button id="categories-button" class="category-toggle" aria-expanded="false"><span data-icon="grid"></span> All categories <span data-icon="chevron-down"></span></button><div id="category-dropdown" class="category-dropdown" hidden></div></div><nav aria-label="Main navigation"><a href="#/" data-nav="home">Home</a><a href="#/shop" data-nav="shop">Shop <span data-icon="chevron-down"></span></a><a href="#/offers" data-nav="offers">Weekly offers <span class="nav-badge">HOT</span></a><a href="#/orders" data-nav="orders">My orders</a><button id="contact-button">Contact</button><a href="#/admin" id="admin-link" hidden>Dashboard</a></nav><div class="delivery-note"><span data-icon="shield"></span> Freshness you can count on</div></div></div>
+</header>
+<main id="main" tabindex="-1"><div class="shell initial-loading"><span class="loader"></span><p>Picking something fresh for you…</p></div></main>
+<footer class="site-footer"><div class="shell"><div class="service-strip"><div><span data-icon="truck"></span><span><strong>Fresh to your doorstep</strong><small>Free delivery on orders $35+</small></span></div><div><span data-icon="leaf"></span><span><strong>Picked with care</strong><small>Good food, quality you can trust</small></span></div><div><span data-icon="shield"></span><span><strong>Shop with confidence</strong><small>Pay cash when your order arrives</small></span></div><div><span data-icon="headphones"></span><span><strong>Here to help</strong><small>Every day, 8am – 6pm</small></span></div></div><div class="footer-main"><div><a class="brand footer-brand" href="#/">fresh<span>cart</span><span class="brand-dot">✦</span></a><p>Good food brings us together.<br>Your neighborhood grocery store, online.</p></div><div><h2>Explore FreshCart</h2><a href="#/shop">Shop all groceries</a><a href="#/offers">Weekly offers</a><a href="#/orders">Track your order</a></div><div><h2>Made for your everyday</h2><p>Fresh produce. Pantry favorites.<br>A little less to-do, a little more you.</p><span class="footer-pill">Fresh groceries. Happy homes.</span></div><div><h2>Let’s talk</h2><p>Questions about your order?<br>Use the Contact button to send us an email.</p><a href="mailto:hello@freshcart.example">hello@freshcart.example</a></div></div><div class="footer-bottom"><span>© <span id="copyright-year"></span> FreshCart. A student grocery store project.</span><span>Thoughtfully picked. Happily delivered. <span>♡</span></span></div></div></footer>
+<dialog id="modal" aria-labelledby="modal-title"><div class="modal-top"><h2 id="modal-title"></h2><button id="modal-close" class="icon-button" aria-label="Close dialog"><span data-icon="x"></span></button></div><div id="modal-body"></div></dialog>
+<div id="toast" class="toast-message" role="status" aria-live="polite"></div>
+</body>
+</html>
