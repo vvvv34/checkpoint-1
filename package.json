@@ -3,12 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "FreshCart grocery store — JavaScript frontend and Node.js backend",
-  "engines": {"node": ">=24.0.0"},
+  "description": "FreshCart static grocery store demo",
+  "engines": {
+    "node": ">=24.0.0"
+  },
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js",
-    "test": "node --test tests/*.test.js",
-    "sync": "node scripts/sync-catalog.js"
+    "dev": "node --watch server.js"
   }
 }

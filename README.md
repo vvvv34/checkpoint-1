@@ -1,145 +1,45 @@
-> Current status: the JavaScript/Node.js migration was paused before testing. The Node backend files are included, but the migration is incomplete. The Python version and its instructions remain for reference.
-
 # FreshCart
 
-A single-shop grocery store built with HTML, CSS, Bootstrap, JavaScript, Python Flask, and SQLite. **DummyJSON supplies the grocery catalog without an API key.** The storefront uses imported product image URLs directly.
+FreshCart is a static grocery store demo. It stores accounts, products, inventory, delivery slots, and orders in browser localStorage.
 
-## Run
+## Run locally
 
-```sh
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-Create `.env` from `.env.example` only if you do not already have one. Keep your existing `.env` and database when updating this project.
+Serve this folder with VS Code Live Server, or use the included static file server:
 
 ```sh
-python app.py
+npm start
 ```
 
-Open **http://127.0.0.1:5050**. Start the app with Python, not VS Code Live Server. Port 5500 serves static files and cannot process accounts or orders; local Live Server pages redirect to Flask automatically.
+With `npm start`, open http://127.0.0.1:5050. Use localhost or an HTTPS host so the browser can hash local demo passwords.
 
-To explicitly select the app port:
+To try the admin screens, sign in with `admin@freshcart.local` and `FreshCart123!`.
 
-```sh
-PORT=5050 python app.py
-```
+Data stays in the current browser profile and site origin. Different browsers and ports start with their own demo catalog, and clearing site data resets the store. The old SQLite database remains in `instance/` as a backup, and its records are not imported automatically.
 
-The current local preview uses http://127.0.0.1:5050.
+Use dummy account and delivery details. Browser storage and the demo admin role are editable on the device, so this setup is for demos rather than real customer orders. The grocery assistant uses local catalog suggestions when Groq is unavailable.
 
-## Grocery API: DummyJSON
+DummyJSON import requires an internet connection.
 
-No API key, account, or paid subscription is needed. On the first start with an empty catalog, FreshCart loads supported groceries from:
 
-`https://dummyjson.com/products/category/groceries?limit=0`
 
-The current store has 23 groceries with names, descriptions, prices, and image URLs imported from this live endpoint. DummyJSON is demonstration data, appropriate for this school project; the products are not live Walmart inventory.
+1. Startup
+[index.html](/Users/tran/ss1/index.html) loads the scripts in order. [config.js](/Users/tran/ss1/js/config.js) creates the shared state object and loads the saved cart. [app.js](/Users/tran/ss1/js/app.js) then calls api('/api/session') and api('/api/products'), puts the results into state, and calls renderRoute().
+2. Routing and rendering
+renderRoute() reads the URL hash. For example, #/shop calls the product listing renderer, and #/orders loads the current user’s orders before calling the orders renderer. The functions in [pages](/Users/tran/ss1/js/pages) return HTML strings, which app.js inserts into the page.
+3. User actions
+app.js listens for clicks and form submissions. It uses attributes such as data-action to decide what to do. Adding an item updates the basket through [cart-store.js](/Users/tran/ss1/js/cart-store.js). Submitting checkout goes through [api.js](/Users/tran/ss1/js/api.js).
+4. Saving data
+Despite the /api/... names, api() is a browser function. For checkout, api('/api/orders', 'POST', data) loads the local store, checks stock and delivery capacity, creates the order, and saves the updated store to localStorage. Then app.js clears the basket and navigates to #/orders.
 
-- Sign in as admin and open **Dashboard → Import products → Load / refresh groceries** to refresh the catalog.
-- Preview a single grocery using its numeric ID (for example `16`) or `https://dummyjson.com/products/16`.
-- Review its category, package size, selling price, and stock before saving.
-- Refreshing existing groceries updates names, descriptions, images, and source prices while preserving local selling prices and inventory. Archived products remain archived.
-- Reimporting a product updates its existing entry instead of adding a duplicate.
-- Images are displayed from the API image URLs, without substitution by stock photos.
+To trace one feature in the code: start at renderRoute() in app.js, find the page function it calls, then follow that page’s data-action or form ID back to its handler in app.js.
+## Groq chat
 
-The catalog is saved in SQLite, so browsing does not need to call DummyJSON repeatedly. If the upstream service is unavailable, existing groceries and shopping features still work; the import page reports the problem and lets you retry.
+Set `GROQ_API_KEY` in the private `.env` file and restart `npm start`. Optionally set `GROQ_MODEL` to choose a model. Open the Node server address and click **Ask FreshCart**. The server sends the chat messages and limited catalog details to Groq. Store data remains in browser localStorage.
 
-You can also refresh from the terminal:
+## Open the website
 
-```sh
-python manage.py sync-catalog
-```
+Open `index.html` for Home. Open the full pages in `pages/`, for example `products.html`, `cart.html`, `checkout.html`, or `orders.html`. These are complete storefront pages, not HTML fragments.
 
-User registration, passwords, cart checkout, and orders belong to FreshCart and are stored locally. They do not use DummyJSON's mock authentication or write endpoints.
+There is no separate template directory or template download step. Page renderers in `js/pages/` contain their own HTML; `js/render.js` inserts escaped values and resolves links. CSS and images remain in `assets/`.
 
-[DummyJSON product API documentation](https://dummyjson.com/docs/products)
-
-## Features
-
-- Customer registration, login, saved products, product search/filter/sort, and a browser-local cart.
-- Product details, delivery address and time slot, substitution preference, cash-on-delivery checkout, and order tracking.
-- Admin product creation/editing/archiving, order fulfillment, delivery capacity, sales charts, and inventory alerts.
-- Product import preview with admin review before publication.
-- Reference-inspired promotional layout, featured products, highlighted groceries, and purple footer. Promotional product images also come from the stored product catalog.
-
-All prices use USD. Shipping is $3.99, waived when the merchandise subtotal reaches $35. Delivery times use Vietnam time (UTC+7). FreshCart manages its own inventory, selling prices, and deliveries independently from the source API.
-
-## What are these folders?
-
-| Folder | Purpose | Can I remove it? |
-|---|---|---|
-| `.venv` | Isolated Python packages such as Flask and requests | Recreate it with the setup commands before running again |
-| `instance` | SQLite database: accounts, products, orders, delivery slots | Keep it; removing it loses store data |
-| `__pycache__` | Python's automatically generated bytecode cache | Yes; Python may recreate it |
-| `node_modules` | JavaScript packages used for development tests | The app does not need it; it was moved out of this project |
-
-The app itself does **not** require Node, npm, or a JavaScript build step. Bootstrap and Chart.js are bundled. Optional Google Fonts fall back to system fonts when unavailable.
-
-## Main files
-
-```text
-app.py                      Backend, authentication, API, SQLite schema
-catalog.py                  DummyJSON adapter and catalog sync
-manage.py                   Terminal catalog refresh
-.env                        Your private local configuration (ignored)
-.env.example                Configuration template without real secrets
-requirements.txt            Python dependency ranges
-requirements.lock           Exact versions used during development
-templates/index.html        Shared page shell
-static/js/app.js            Views, routing, cart, login, checkout, imports
-static/css/style.css        Shared UI styles
-static/css/storefront.css   Reference-based storefront styling
-static/images/              Brand assets, fallback, historical/test imagery
-instance/freshcart.sqlite   Private local store data
-tests/test_app.py           Backend regression checks
-tests/serve_test.py         Disposable UI test server
-tests/ui-smoke.cjs          Optional DOM regression script
-```
-
-## Tests
-
-```sh
-.venv/bin/python -m unittest discover -s tests -v
-node --check static/js/app.js
-```
-
-The Python suite covers authentication errors, role restrictions, API image persistence, catalog refresh idempotency, API failure cases, server-calculated totals, idempotent checkout, insufficient stock, simultaneous buyers, order ownership, historical prices, fulfillment, and slot capacity.
-
-The optional DOM script uses jsdom. Test-only Node packages are kept outside the project. To reproduce those checks, install jsdom into a temporary directory rather than into this app:
-
-```sh
-npm install --prefix /tmp/freshcart-ui-testing jsdom@26.1.0
-```
-
-Start `.venv/bin/python tests/serve_test.py` in one terminal, then in another:
-
-```sh
-FRESHCART_JSDOM_PATH=/tmp/freshcart-ui-testing/node_modules/jsdom node tests/ui-smoke.cjs
-```
-
-Restart the disposable test server before repeating this walkthrough. It uses an isolated temporary database and never writes its sample orders to the real store. DOM checks, including a live DummyJSON preview and saving its image URL, passed; rendered-browser visual review is still outstanding because browser access was unavailable in this session.
-
-## API
-
-Call `GET /api/session` for the current user and CSRF token. Mutations require that session cookie plus the token in `X-CSRF-Token`.
-
-- `/api/auth/register`, `/api/auth/login`, `/api/auth/logout`: POST authentication operations.
-- `/api/products`: GET active groceries.
-- `/api/delivery-slots`: GET delivery windows and availability.
-- `/api/orders`: GET your orders / POST checkout.
-- `/api/admin/products`: POST new product; PATCH or DELETE `/<id>` to edit/archive.
-- `/api/admin/import-preview`: POST `{ "identifier": "DummyJSON product URL or ID" }`.
-- `/api/admin/orders`: GET all orders; PATCH `/<id>` to advance fulfillment.
-- `/api/admin/delivery-slots/<id>`: PATCH capacity.
-- `/api/admin/summary`: GET store reporting.
-
-Checkout prices and delivery fees are calculated on the server. The order, stock deductions, and delivery booking are committed in a single SQLite transaction. Repeated checkout tokens do not create duplicate orders. Order items preserve their original names and prices.
-
-## Scope
-
-This is a locally runnable student project, not a public deployment. Delivery tracking is admin-managed; payment is cash on delivery. Substitutions record a preference for the admin rather than automatically replacing items or refunding payments. The contact email is an example.
-
-For public hosting, configure real admin credentials, a stable random session secret, HTTPS, a production WSGI server, appropriate login throttling, and database backups. The selected Flask/SQLite stack needs a Python host with persistent storage.
-
-Sample image sources used only for historical data and tests are listed in `ASSETS.md`. Imported images come directly from DummyJSON's product response. Bootstrap and Chart.js retain their license notices.
+For consistent browser storage and Groq chat, run `npm start` and open http://127.0.0.1:5050. Live Server also serves the shopping demo; Groq chat requires the Node server.
