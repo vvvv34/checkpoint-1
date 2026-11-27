@@ -2,6 +2,11 @@
 'use strict';
 const FREE_DELIVERY_CENTS = 3500;
 const DELIVERY_FEE_CENTS = 399;
+// API internet dùng để đọc/import dữ liệu nguồn. /api/... ở api.js là mô phỏng local.
+const GROCERY_API = {
+  baseURL: 'https://dummyjson.com/products',
+  category: 'groceries',
+};
 const categoryEmoji = {
   Vegetables: '🥦',
   'Fresh fruits': '🍓',

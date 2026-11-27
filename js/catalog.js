@@ -142,7 +142,7 @@ async function requestProductData(url, fetcher) {
 }
 async function fetchCatalog(fetcher = fetch) {
   const payload = await requestProductData(
-    'https://dummyjson.com/products/category/groceries?limit=0',
+    `${GROCERY_API.baseURL}/category/${GROCERY_API.category}?limit=0`,
     fetcher,
   );
   if (!Array.isArray(payload?.products))
@@ -176,7 +176,7 @@ async function fetchProduct(identifier, fetcher = fetch) {
   }
   if (!/^\d{1,8}$/.test(id)) throw new HttpError('Enter a valid numeric product ID.');
   const product = normalizeProduct(
-    await requestProductData(`https://dummyjson.com/products/${id}`, fetcher),
+    await requestProductData(`${GROCERY_API.baseURL}/${id}`, fetcher),
   );
   return { ...product, source_price: product.price_cents / 100, source_currency: 'USD' };
 }

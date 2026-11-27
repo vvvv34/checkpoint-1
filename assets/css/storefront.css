@@ -3156,3 +3156,11 @@ textarea:focus-visible {
     padding: 16px;
   }
 }
+
+/* Dữ liệu nguồn API tách rõ khỏi giá/tồn kho cửa hàng đang dùng cho đơn demo. */
+.source-product-panel { margin:32px 0; padding:26px; border:1px solid var(--border,#dfe5e2); border-radius:16px; background:#fff; }
+.source-product-panel h2 { margin:8px 0 12px; font-size:24px; }
+.source-product-content { display:grid; grid-template-columns:140px minmax(0,1fr); gap:24px; align-items:center; margin-top:22px; }
+.source-product-content img { width:140px; height:140px; object-fit:contain; }
+.source-product-content p { line-height:1.7; }
+@media(max-width:600px) { .source-product-content { grid-template-columns:1fr; } .source-product-panel { padding:20px; } }

@@ -50,7 +50,13 @@ async function renderRoute(scroll = true) {
         summaryLines(),
       );
     } else if (path === '/shop' || path === '/offers') html = shopPage(params, path === '/offers');
-    else if (/^\/product\/\d+$/.test(path)) html = productPage(Number(path.split('/')[2]));
+    else if (/^\/product\/\d+$/.test(path)) {
+      const id = Number(path.split('/')[2]);
+      // Chờ dữ liệu nguồn riêng cho trang chi tiết; routeVersion phía dưới chặn
+      // kết quả cũ nếu người dùng đã chuyển sang trang khác lúc fetch đang chạy.
+      const result = await loadProductSource(id);
+      html = productPage(id, result.source, result.error);
+    }
     else if (path === '/checkout') {
       const data =
         state.user && cartLines().length
