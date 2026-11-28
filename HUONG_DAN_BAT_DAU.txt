@@ -1,0 +1,22 @@
+﻿HƯỚNG DẪN ĐỌC LUỒNG CHI TIẾT FRESHCART
+
+1. index.html hoặc pages/product.html nạp các script chung.
+2. config.js chuẩn bị state và cấu hình GROCERY_API.
+3. app.js khởi tạo phiên và danh mục bằng hàm api() trong api.js.
+4. api.js đọc kho demo localStorage, không phải server HTTP.
+5. routes.js đọc trang/ID, app.js chọn nhánh /product/ID.
+6. loadProductSource(ID) tìm sản phẩm trong state.products.
+7. Lấy source_id dummyjson:N -> fetchProduct(N) trong catalog.js.
+8. requestProductData gọi fetch HTTP thật, kiểm tra HTTP/JSON.
+9. normalizeProduct chuẩn hóa tên, ảnh, giá cent, stock và category.
+10. productPage render sản phẩm cửa hàng cùng khung thông tin nguồn.
+11. Nếu chuyển trang trong lúc chờ, routeVersion chặn kết quả cũ.
+12. Thêm giỏ vẫn dùng ID/giá/stock cửa hàng, không dùng stock API để ghi đè.
+
+Đọc theo thứ tự: config -> catalog -> pages/product-detail -> app -> cart-store.
+Các hàm render trả HTML string qua renderHTML; nội dung dữ liệu phải escapeHTML.
+
+Dùng npm start và mở http://127.0.0.1:5050. Node yêu cầu phiên bản 24 trở lên.
+Chạy kiểm tra phần nguồn: node tests/source-product.cjs.
+
+Đọc NOTE_REVIEW_CUA_THAY.txt để xem yêu cầu buổi tiếp theo.
