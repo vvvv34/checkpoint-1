@@ -2,7 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <base href="/" />
+    <base href="./" />
+    <script>
+      // The Node server still serves legacy storefront URLs under /pages/.
+      if (/^\/pages\/[^/]+\.html$/.test(location.pathname)) {
+        document.querySelector('base').href = '../';
+      }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#285447" />
     <meta

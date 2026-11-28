@@ -16,7 +16,14 @@ async function waitFor(check) {
   const authored = fs.readFileSync('index.html', 'utf8');
   assert.match(authored, /<form id="checkout-form"/);
   assert.match(authored, /<article class="product-card" data-slot/);
-  assert.match(authored, /<section id="grocery-chat"/);
+  const projectUrl = 'https://example.test/checkpoint-1/';
+  const projectPage = new JSDOM(authored, { url: projectUrl, runScripts: 'dangerously' });
+  try {
+    assert.ok(projectPage.window.document.querySelector('section#grocery-chat'));
+    assert.equal(projectPage.window.document.baseURI, projectUrl, 'Assets resolve under the Pages project path');
+  } finally {
+    projectPage.window.close();
+  }
   for (const path of ['/', '/index.html', ...files.map((name) => '/pages/' + name + '.html')]) {
     const response = await fetch(base + path);
     assert.equal(response.status, 200, path);
