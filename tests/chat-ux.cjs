@@ -1,6 +1,8 @@
 /* Isolated DOM checks: no real AI requests, credentials, or database writes. */
 const fs = require('node:fs');
+const { catalogFetch } = require('./catalog-fixture.cjs');
 const assert = require('node:assert/strict');
+const vm = require('node:vm');
 const { JSDOM } = require(process.env.FRESHCART_JSDOM_PATH || 'jsdom');
 const html = fs.readFileSync('index.html', 'utf8');
 const dom = new JSDOM(html.replace(/<script[^>]*src="[^"]+"[^>]*><\/script>/g, ''), {
@@ -11,12 +13,11 @@ const dom = new JSDOM(html.replace(/<script[^>]*src="[^"]+"[^>]*><\/script>/g, '
 const w = dom.window;
 w.scrollTo = () => {};
 w.HTMLElement.prototype.scrollIntoView = () => {};
-w.fetch = (url, options) => fetch(url, options);
+w.fetch = catalogFetch;
 let resolveReply;
 const scripts = [...html.matchAll(/<script defer src="(\.\/js\/[^"]+)"/g)]
-  .map((match) => match[1])
-  .filter((path) => !path.endsWith('chart.umd.js'));
-w.eval(scripts.map((path) => fs.readFileSync(path, 'utf8')).join('\n'));
+  .map((match) => match[1]);
+for (const path of scripts) vm.runInContext(fs.readFileSync(path, 'utf8'), dom.getInternalVMContext());
 const localApi = w.api;
 w.api = (path, ...args) =>
   path === '/api/chat'

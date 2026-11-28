@@ -1,45 +1,32 @@
 # FreshCart
 
-FreshCart is a static grocery store demo. It stores accounts, products, inventory, delivery slots, and orders in browser localStorage.
+FreshCart là cửa hàng thực phẩm demo. Dữ liệu sản phẩm lấy từ DummyJSON. Tài khoản, giỏ hàng, sản phẩm đã lưu và đơn demo nằm trong trình duyệt.
 
-## Run locally
+## Chạy trên máy
 
-Serve this folder with VS Code Live Server, or use the included static file server:
+Chạy `npm start` với Node.js 24 trở lên, rồi mở http://127.0.0.1:5050. Có thể dùng VS Code Live Server để mở `index.html`. Dùng cùng địa chỉ và cổng để tiếp tục dùng giỏ và đơn đã lưu.
+
+## Tìm và sửa giao diện
+
+Mở `index.html`. Các phần chính có chú thích và thuộc tính `data-view`, gồm Home, Shop, Product, Saved, Basket, Checkout và Orders. Hộp thoại được đánh dấu bằng `data-dialog`. Tìm `product-card`, `checkout-form`, `modal` hoặc `grocery-chat` để đến đúng phần.
+
+HTML chứa sẵn các mục trong danh sách, form, nút, trạng thái trống và nội dung trang. `js/storefront.js` điền chữ, ảnh, giá và các thuộc tính vào các phần tử đó. Khi một danh sách dài hơn số ô có sẵn, nút Previous và Next thay nội dung trên cùng các ô. Các địa chỉ `/pages/*.html` cũ của cửa hàng vẫn mở được qua máy chủ Node.
+
+## Xem dữ liệu trong Network
+
+- Mở Shop để thấy `GET /products/category/groceries?limit=0`. Chọn Apple để thấy `GET /products/16`.
+- `js/catalog.js` áp dụng giá giảm từ API rồi đổi giá sang cent. FreshCart lấy tồn API làm mốc và trừ số lượng đang được giữ bởi đơn demo. Hủy đơn giải phóng số lượng và lượt giao. Biên nhận giữ giá của lúc đặt đơn.
+- Nếu DummyJSON mất kết nối, nút Retry catalog cho phép thử lại. Sau lần tải thành công đầu tiên, FreshCart có thể hiển thị danh mục API gần nhất.
+
+## Kiểm tra
 
 ```sh
-npm start
+node tests/source-product.cjs
+npm install --no-save --package-lock=false jsdom
+node tests/startup.cjs
+node tests/purchase-flow.cjs
+node tests/ui-smoke.cjs
+node tests/chat-ux.cjs
 ```
 
-With `npm start`, open http://127.0.0.1:5050. Use localhost or an HTTPS host so the browser can hash local demo passwords.
-
-To try the admin screens, sign in with `admin@freshcart.local` and `FreshCart123!`.
-
-Data stays in the current browser profile and site origin. Different browsers and ports start with their own demo catalog, and clearing site data resets the store.
-
-Use dummy account and delivery details. Browser storage and the demo admin role are editable on the device, so this setup is for demos rather than real customer orders. The grocery assistant uses local catalog suggestions when Groq is unavailable.
-
-DummyJSON import requires an internet connection.
-
-
-
-1. Startup
-[index.html](./index.html) loads the scripts in order. [config.js](./js/config.js) creates the shared state object and loads the saved cart. [app.js](./js/app.js) then calls api('/api/session') and api('/api/products'), puts the results into state, and calls renderRoute().
-2. Routing and rendering
-renderRoute() reads the URL hash. For example, #/shop calls the product listing renderer, and #/orders loads the current user’s orders before calling the orders renderer. The functions in [pages](./js/pages) return HTML strings, which app.js inserts into the page.
-3. User actions
-app.js listens for clicks and form submissions. It uses attributes such as data-action to decide what to do. Adding an item updates the basket through [cart-store.js](./js/cart-store.js). Submitting checkout goes through [api.js](./js/api.js).
-4. Saving data
-Despite the /api/... names, api() is a browser function. For checkout, api('/api/orders', 'POST', data) loads the local store, checks stock and delivery capacity, creates the order, and saves the updated store to localStorage. Then app.js clears the basket and navigates to #/orders.
-
-To trace one feature in the code: start at renderRoute() in app.js, find the page function it calls, then follow that page’s data-action or form ID back to its handler in app.js.
-## Groq chat
-
-Set `GROQ_API_KEY` in the private `.env` file and restart `npm start`. Optionally set `GROQ_MODEL` to choose a model. Open the Node server address and click **Ask FreshCart**. The server sends the chat messages and limited catalog details to Groq. Store data remains in browser localStorage.
-
-## Open the website
-
-Open `index.html` for Home. Open the full pages in `pages/`, for example `products.html`, `cart.html`, `checkout.html`, or `orders.html`. These are complete storefront pages, not HTML fragments.
-
-There is no separate template directory or template download step. Page renderers in `js/pages/` contain their own HTML; `js/render.js` inserts escaped values and resolves links. CSS and images remain in `assets/`.
-
-For consistent browser storage and Groq chat, run `npm start` and open http://127.0.0.1:5050. Live Server also serves the shopping demo; Groq chat requires the Node server.
+`tests/startup.cjs` cần máy chủ Node đang chạy. Để thử Groq, đặt `GROQ_API_KEY` trong `.env` riêng rồi khởi động lại. Chat có gợi ý từ danh mục khi Groq không khả dụng.

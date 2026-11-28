@@ -1,191 +1,144 @@
-// app.js — FreshCart
+// Route and events for the sections declared in index.html.
 async function renderRoute(scroll = true) {
   captureCheckoutDraft();
   const version = ++routeVersion;
   const { path, params } = currentRoute();
-  if (state.chart) {
-    state.chart.destroy();
-    state.chart = null;
-  }
-  $$('[data-nav]').forEach((a) => {
-    const active = path === '/' ? a.dataset.nav === 'home' : path.startsWith('/' + a.dataset.nav);
-    a.classList.toggle('active', active);
-    if (active) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
-  });
+  const main = $('#main');
+  const loading = $('.initial-loading', main);
+  const views = $$('[data-view]', main);
+  const isProduct = /^\/product\/\d+$/.test(path);
+  const view = isProduct ? '/product' : path === '/offers' ? '/shop' : path === '/product' ? '/not-found' : path;
+  const current = views.find((section) => section.dataset.view === view) || $('[data-view="/not-found"]');
+  const usesCatalog = !['/orders', '/not-found'].includes(current.dataset.view);
+  main.setAttribute('aria-busy', 'true');
+  $('#page-error').hidden = true;
   if (scroll) {
+    views.forEach((section) => { section.hidden = true; });
+    loading.hidden = false;
     $('.nav-row').classList.remove('menu-expanded');
     $('#menu-button').setAttribute('aria-expanded', 'false');
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
-  const main = $('#main');
-  main.setAttribute('aria-busy', 'true');
-  if (scroll) main.innerHTML = renderHTML(`<div class="shell route-loading" role="status"><p>Loading page…</p><div class="loading-placeholder" aria-hidden="true"></div><div class="loading-placeholder short" aria-hidden="true"></div></div>`);
   $('#category-dropdown').hidden = true;
   $('#categories-button').setAttribute('aria-expanded', 'false');
   $('#search-input').value = params.get('q') || '';
-  const titles = {
-    '/': 'Grocery catalog',
-    '/shop': 'Shop groceries',
-    '/offers': 'Price reductions',
-    '/orders': 'My orders',
-    '/checkout': 'Checkout',
-  };
-  document.title = `${path.startsWith('/admin') ? 'Store dashboard' : titles[path] || 'Fresh groceries'} | FreshCart`;
-  if (scroll)
-    window.scrollTo({
-      top: 0,
-      behavior: 'instant',
-    });
-  try {
-    let html;
-    let summary;
-    if (path === '/') html = homePage();
-    else if (path === '/saved') html = savedPage();
-    else if (path === '/cart') {
-      html = renderHTML(`<div class="shell section-space">{{0}}<h1>Your basket</h1><div>{{1}}</div><div class="cart-footer">{{2}}<button class="primary-button" data-action="checkout">Continue to checkout</button></div></div>`,
-        breadcrumb('Basket'),
-        cartLines()
-          .map((line) => cartItem(line))
-          .join(''),
-        summaryLines(),
-      );
-    } else if (path === '/shop' || path === '/offers') html = shopPage(params, path === '/offers');
-    else if (/^\/product\/\d+$/.test(path)) {
-      const id = Number(path.split('/')[2]);
-      // Chờ dữ liệu nguồn riêng cho trang chi tiết; routeVersion phía dưới chặn
-      // kết quả cũ nếu người dùng đã chuyển sang trang khác lúc fetch đang chạy.
-      const result = await loadProductSource(id);
-      html = productPage(id, result.source, result.error);
-    }
-    else if (path === '/checkout') {
-      const data =
-        state.user && cartLines().length
-          ? await api('/api/delivery-slots')
-          : {
-              slots: [],
-            };
-      html = checkoutPage(data.slots);
-    } else if (path === '/orders') {
-      if (!state.user)
-        html = renderHTML(`<div class="shell">{{0}}{{1}}<div style="text-align:center;margin-top:20px"><button class="primary-button" data-action="signin">Sign in to see your orders</button></div></div>`,
-          breadcrumb('My orders'),
-          emptyState(
-            'Sign in to view your orders',
-            'Sign in to view your previous orders and track your deliveries.',
-            '',
-            '',
-            'box',
-          ),
-        );
-      else html = ordersPage((await api('/api/orders')).orders);
-    } else if (path.startsWith('/admin')) {
-      if (!state.user)
-        html = renderHTML(`<div class="shell">{{0}}{{1}}<div style="text-align:center;margin-top:20px"><button class="primary-button" data-action="signin">Sign in to dashboard</button></div></div>`,
-          breadcrumb('Store dashboard'),
-          emptyState(
-            'Welcome, store owner.',
-            'Sign in with an administrator account to manage FreshCart.',
-            '',
-            '',
-            'user',
-          ),
-        );
-      else if (state.user.role !== 'admin')
-        html =
-          renderHTML(`<div class="shell">{{0}}`, breadcrumb('Store dashboard')) +
-          `${emptyState('This area is for the store team.', 'Your customer account can browse groceries and track your own orders.', '#/shop', 'Back to shopping', 'shield')}` +
-          renderHTML(`</div>`);
-      else if (path === '/admin/products') html = adminProductsPage();
-      else if (path === '/admin/orders')
-        html = adminOrdersPage((await api('/api/admin/orders')).orders);
-      else if (path === '/admin/slots')
-        html = adminSlotsPage((await api('/api/delivery-slots')).slots);
-      else if (path === '/admin/import') {
-        const session = await api('/api/session');
-        state.importEnabled = session.import_enabled;
-        html = adminImportPage();
-      } else {
-        summary = await api('/api/admin/summary');
-        html = adminOverview(summary);
-      }
-    } else
-      html =
-        renderHTML(`<div class="shell">{{0}}`, breadcrumb('Page not found')) +
-        `${emptyState('Page not found', 'We couldn’t find that page. Let’s get you back to the groceries.')}` +
-        renderHTML(`</div>`);
-    if (version !== routeVersion) return;
-    $('#main').innerHTML = basketNotice() + html;
-    restoreCheckoutDraft();
-    if (['/shop', '/offers'].includes(path)) updateShopGrid();
-    if (summary) drawChart(summary);
-    if (scroll)
-      main.focus({
-        preventScroll: true,
-      });
-  } catch (error) {
-    if (version !== routeVersion) return;
-    $('#main').innerHTML = renderHTML(`<div class="shell section-space">{{0}}<button class="primary-button" data-action="refresh">Try again</button></div>`,
-      emptyState('Couldn’t load this page', error.message, '', '', 'box'),
-    );
-  } finally {
-    if (version === routeVersion) main.removeAttribute('aria-busy');
+  for (const link of $$('[data-nav]')) {
+    const active = path === (link.dataset.nav === 'home' ? '/' : '/' + link.dataset.nav);
+    link.classList.toggle('active', active);
+    if (active) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
   }
+  const titles = { '/': 'Grocery catalog', '/shop': 'Shop groceries', '/offers': 'Price reductions',
+    '/saved': 'Saved products', '/cart': 'Your basket', '/checkout': 'Checkout', '/orders': 'My orders' };
+  document.title = `${titles[path] || 'Fresh groceries'} | FreshCart`;
+  try {
+    if (path === '/orders') {
+      const orders = state.user ? (await api('/api/orders')).orders : [];
+      if (version !== routeVersion) return;
+      fillOrdersPage(orders, scroll);
+    } else if (state.catalog) {
+      if (path === '/') fillHomePage();
+      else if (view === '/shop') fillShopPage(params, path === '/offers', scroll);
+      else if (path === '/saved') fillSavedPage(scroll);
+      else if (path === '/cart') fillCartArea($('[data-cart-area="page"]'), scroll);
+      else if (path === '/checkout') {
+        const slots = state.user && cartLines().length ? (await api('/api/delivery-slots')).slots : [];
+        if (version !== routeVersion) return;
+        fillCheckoutPage(slots, scroll);
+      } else if (isProduct) {
+        const id = Number(path.split('/')[2]);
+        let product = state.products.find((item) => item.id === id);
+        let sourceError = '';
+        if (product) {
+          try {
+            const fresh = await fetchProduct(product.sourceId);
+            if (version !== routeVersion) return;
+            state.catalog = state.catalog.map((item) => item.sourceId === fresh.sourceId ? fresh : item);
+            reloadProducts();
+            product = state.products.find((item) => item.id === id);
+          } catch (error) {
+            if (version !== routeVersion) return;
+            if (error.status === 404) {
+              state.catalog = state.catalog.filter((item) => item.sourceId !== product.sourceId);
+              reloadProducts();
+              product = null;
+            } else {
+              sourceError = 'Could not refresh this product. Showing details from the last catalog.';
+            }
+          }
+        }
+        fillProductPage(product, sourceError);
+      }
+    }
+    for (const section of views)
+      section.hidden = section !== current || (usesCatalog && !state.catalog);
+    const catalogNotice = $('#catalog-notice');
+    catalogNotice.hidden = !usesCatalog || !state.catalogError;
+    setText(catalogNotice, '[data-message]', state.catalogError);
+    const basketNotice = $('#basket-notice');
+    basketNotice.hidden = !state.basketChanges?.length;
+    setText(basketNotice, '[data-message]', (state.basketChanges || []).join(' '));
+    if (scroll) main.focus({ preventScroll: true });
+  } catch (error) {
+    if (version === routeVersion) showStoreError(error);
+  } finally {
+    if (version === routeVersion) {
+      loading.hidden = true;
+      main.removeAttribute('aria-busy');
+    }
+  }
+}
+
+function showStoreError(error) {
+  $$('[data-view], #catalog-notice, #basket-notice, .initial-loading').forEach((section) => { section.hidden = true; });
+  const panel = $('#page-error');
+  setText(panel, '[data-message]', error.message);
+  panel.hidden = false;
+  $('#main').removeAttribute('aria-busy');
 }
 document.addEventListener('click', async (event) => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const action = button.dataset.action;
   const id = Number(button.dataset.id);
-  if (action === 'save-product') toggleSaved(id);
-  else if (action === 'contact') $('#contact-button').click();
+  if (action === 'previous-page' || action === 'next-page')
+    moveListPage(button, action === 'previous-page' ? -1 : 1);
+  else if (action === 'reload-page') location.reload();
+  else if (action === 'save-product') toggleSaved(id);
   else if (action === 'add' || action === 'increment') {
     changeQuantity(id, 1);
     if (action === 'add') toast('A fresh pick added to your basket.');
   } else if (action === 'decrement') changeQuantity(id, -1);
-  else if (action === 'remove') {
-    delete state.cart[id];
-    saveCart();
-    refreshAddControls();
-    renderCart();
-    ($('#modal [data-action="remove"]') || $('#modal-close')).focus({
-      preventScroll: true,
-    });
-  } else if (action === 'home-category') {
-    const category = button.dataset.category;
-    state.homeCategory = category;
-    const position = window.scrollY;
-    await renderRoute(false);
-    $$('[data-action="home-category"]')
-      .find((item) => item.dataset.category === category)
-      ?.focus({
-        preventScroll: true,
-      });
-    window.scrollTo(0, position);
+  else if (action === 'remove') changeQuantity(id, -(state.cart[id] || 0));
+  else if (action === 'home-category') {
+    state.homeCategory = button.dataset.category;
+    fillHomePage();
   } else if (action === 'reset-filters') {
-    state.maxPrice = 10000;
+    state.maxPrice = null;
     state.inStock = false;
     state.sort = 'featured';
     navigate(currentRoute().path === '/offers' ? '#/offers' : '#/shop');
   } else if (action === 'dismiss-basket-notice') {
     state.basketChanges = [];
-    button.closest('.basket-notice').remove();
-  } else if (action === 'recover') recoveryDialog();
-  else if (action === 'setup-recovery') recoverySetupDialog();
+    $('#basket-notice').hidden = true;
+  } else if (action === 'recover') resetDialog('#recover-form', 'recovery');
+  else if (action === 'setup-recovery') resetDialog('#recovery-setup-form', 'recovery-setup');
   else if (action === 'edit-order')
     await runAction(button, async () => {
       const orders = (await api('/api/orders')).orders;
       const order = orders.find((o) => o.id === id);
       if (order) editOrderDialog(order);
     });
-  else if (action === 'cancel-order')
-    openModal('Cancel this order?', renderHTML(`<p>The order will not be delivered. Its stock and delivery booking will be released.</p><div class="form-stack"><button class="primary-button" data-action="confirm-cancel-order" data-id="{{0}}">Cancel order</button><button class="secondary-button" data-action="close-modal">Keep order</button></div>`, id), 'cancel-order');
-  else if (action === 'confirm-cancel-order')
+  else if (action === 'cancel-order') {
+    $('[data-action="confirm-cancel-order"]').dataset.id = id;
+    openModal('cancel-order');
+  } else if (action === 'confirm-cancel-order')
     await runAction(button, async () => {
       await api(`/api/orders/${id}`, 'PATCH', {
         action: 'cancel',
       });
       closeModal();
-      await reloadProducts();
+      reloadProducts();
       await renderRoute(false);
       toast('Order cancelled.');
     });
@@ -211,63 +164,21 @@ document.addEventListener('click', async (event) => {
       closeModal();
       navigate('#/', { message: 'You’re signed out. See you soon!' });
     });
-  else if (action === 'sync-catalog')
+  else if (action === 'refresh-catalog')
     await runAction(button, async () => {
-      const result = await api('/api/admin/catalog-sync', 'POST', {});
-      await reloadProducts();
-      navigate('#/admin/products', {
-        message: `${result.created} groceries imported, ${result.updated} refreshed.`,
-      });
-    });
-  else if (action === 'refresh') {
-    await runAction(button, async () => {
-      await reloadProducts();
+      await refreshCatalog();
+      if (state.modalMode === 'cart') renderCart();
       await renderRoute(false);
     });
-  } else if (action === 'edit-product') productDialog(id);
-  else if (action === 'new-product') productDialog();
-  else if (action === 'archive-product') {
-    const p = state.products.find((p) => p.id === id);
-    openModal(
-      'Take this off the shelf?',
-      renderHTML(`<p class="form-help">{{0}} will be hidden from the storefront. Past orders will keep their product details.</p><div class="form-stack" style="margin-top:20px"><button class="primary-button" data-action="confirm-archive" data-id="{{1}}">Archive product</button><button class="secondary-button" data-action="close-modal">Keep product</button></div>`, escapeHTML(p?.name), id),
-      'archive',
-    );
-  } else if (action === 'confirm-archive')
+  else if (action === 'refresh')
     await runAction(button, async () => {
-      await api(`/api/admin/products/${id}`, 'DELETE', {});
-      delete state.cart[id];
-      await reloadProducts();
-      saveCart();
-      closeModal();
+      reloadProducts();
       await renderRoute(false);
-      toast('Product archived.');
-    });
-  else if (action === 'advance-order')
-    await runAction(button, async () => {
-      await api(`/api/admin/orders/${id}`, 'PATCH', {
-        status: button.dataset.status,
-      });
-      await renderRoute(false);
-      toast('Order status updated.');
     });
 });
 document.addEventListener('submit', async (event) => {
   const form = event.target;
-  if (form.id === 'search-form') return;
-  if (
-    ![
-      'auth-form',
-      'checkout-form',
-      'product-form',
-      'import-form',
-      'import-save-form',
-      'recover-form',
-      'recovery-setup-form',
-      'edit-order-form',
-    ].includes(form.id) &&
-    !form.classList.contains('slot-capacity')
-  )
+  if (!['auth-form', 'checkout-form', 'recover-form', 'recovery-setup-form', 'edit-order-form'].includes(form.id))
     return;
   event.preventDefault();
   if (form.id === 'auth-form')
@@ -282,15 +193,13 @@ document.addEventListener('submit', async (event) => {
         state.user = result.user;
         updateHeader();
         closeModal();
-        const destination =
-          state.authReturn || (state.user.role === 'admin' ? '#/admin' : location.href);
+        const destination = state.authReturn || location.href;
         state.authReturn = null;
         navigate(destination, {
           recoveryCode: result.recovery_code,
           message: `Welcome, ${state.user.name.split(' ')[0]}!`,
         });
       },
-      form.dataset.register === 'true' ? 'Creating account…' : 'Signing in…',
     );
   else if (form.id === 'checkout-form')
     await submitForm(
@@ -321,11 +230,10 @@ document.addEventListener('submit', async (event) => {
         state.checkoutDraft = null;
         saveCart();
         try {
-          await reloadProducts();
+          reloadProducts();
         } catch {}
         navigate('#/orders', { orderId: result.id });
       },
-      'Placing your order…',
     );
   else if (form.id === 'recover-form')
     await submitForm(
@@ -338,7 +246,6 @@ document.addEventListener('submit', async (event) => {
         navigate(state.authReturn || '#/orders', { recoveryCode: result.recovery_code });
         state.authReturn = null;
       },
-      'Resetting password…',
     );
   else if (form.id === 'recovery-setup-form')
     await submitForm(form, async () => {
@@ -352,67 +259,15 @@ document.addEventListener('submit', async (event) => {
       await renderRoute(false);
       toast('Delivery details updated.');
     });
-  else if (form.id === 'product-form')
-    await submitForm(form, async () => {
-      const id = Number(form.dataset.id);
-      const existing = state.products.find((p) => p.id === id) || {};
-      await api(
-        id ? `/api/admin/products/${id}` : '/api/admin/products',
-        id ? 'PATCH' : 'POST',
-        formProduct(form, existing),
-      );
-      await reloadProducts();
-      closeModal();
-      await renderRoute(false);
-      toast(id ? 'Product updated.' : 'A fresh addition to your store.');
-    });
-  else if (form.id === 'import-form')
-    await submitForm(
-      form,
-      async () => {
-        const result = await api('/api/admin/import-preview', 'POST', formObject(form));
-        showImportPreview(result.product);
-      },
-      'Fetching product details…',
-    );
-  else if (form.id === 'import-save-form')
-    await submitForm(form, async () => {
-      const id = Number(form.dataset.id);
-      await api(
-        id ? `/api/admin/products/${id}` : '/api/admin/products',
-        id ? 'PATCH' : 'POST',
-        formProduct(form, state.importDraft || {}),
-      );
-      state.importDraft = null;
-      await reloadProducts();
-      navigate('#/admin/products', { message: 'Imported product added to FreshCart.' });
-    });
-  else if (form.classList.contains('slot-capacity'))
-    await submitForm(
-      form,
-      async () => {
-        await api(`/api/admin/delivery-slots/${form.dataset.id}`, 'PATCH', {
-          capacity: Number(formObject(form).capacity),
-        });
-        await renderRoute(false);
-        toast('Delivery capacity updated.');
-      },
-      '…',
-    );
 });
 document.addEventListener('input', (event) => {
   if (event.target.closest('#checkout-form')) captureCheckoutDraft();
   if (event.target.id === 'price-filter') {
-    state.maxPrice = Number(event.target.value);
-    $('#price-limit').textContent = money(state.maxPrice);
-    event.target.setAttribute('aria-valuetext', money(state.maxPrice));
+    const price = Number(event.target.value);
+    state.maxPrice = price === Number(event.target.max) ? null : price;
+    $('#price-limit').textContent = money(price);
+    event.target.setAttribute('aria-valuetext', money(price));
     updateShopGrid();
-  }
-  if (event.target.id === 'admin-product-search') {
-    const q = event.target.value.toLowerCase();
-    $('#admin-products-table').innerHTML = adminProductTable(
-      state.products.filter((p) => `${p.name} ${p.category}`.toLowerCase().includes(q)),
-    );
   }
 });
 document.addEventListener('change', (event) => {
@@ -428,7 +283,7 @@ document.addEventListener('change', (event) => {
 });
 $('#search-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  state.maxPrice = 10000;
+  state.maxPrice = null;
   state.inStock = false;
   state.sort = 'featured';
   navigate(shopLink('', $('#search-input').value.trim()));
@@ -471,7 +326,7 @@ $('#categories-button').addEventListener('keydown', (event) => {
     event.preventDefault();
     $('#category-dropdown').hidden = false;
     event.currentTarget.setAttribute('aria-expanded', 'true');
-    $('#category-dropdown a')?.focus();
+    $('#category-dropdown a:not([hidden])')?.focus();
   }
 });
 document.addEventListener('keydown', (event) => {
@@ -488,38 +343,29 @@ document.addEventListener('keydown', (event) => {
   }
 });
 function showStoreInformation() {
-  openModal('About FreshCart', renderHTML(`<div class="contact-info"><p>FreshCart is a student grocery store demo. Orders and deliveries are for demonstration; there is no staffed support service.</p><div><strong>Delivery terms</strong><p>$3.99 delivery, waived for a grocery subtotal of $35 or more. Available delivery windows are shown at checkout in Vietnam time (UTC+7).</p></div><div><strong>Product information</strong><p>The catalog provides product names, photos, and descriptions. Current prices and stock are shown on each product. Check ingredient labels before making dietary or allergy decisions.</p></div></div>`), 'contact');
+  openModal('contact');
 }
-$('#contact-button').textContent = 'Store info';
 $('#contact-button').addEventListener('click', showStoreInformation);
 $('#footer-about').addEventListener('click', showStoreInformation);
+$('.skip-link').addEventListener('click', (event) => {
+  event.preventDefault();
+  $('#main').focus();
+});
+$('[data-recovery-code]').addEventListener('click', (event) => event.target.select());
 window.addEventListener('hashchange', () => {
-  if ($('#modal').open && !['success', 'recovery-code'].includes(state.modalMode)) closeModal();
+  if ($('#modal').open) closeModal();
   void renderRoute();
 });
 $('#copyright-year').textContent = new Date().getFullYear();
-$('.skip-link').href = location.pathname + location.search + '#main';
+
 (async () => {
   try {
-    hydrateIcons();
-  } catch (error) {
-    $('#main').textContent = error.message + '. Reload the page to try again.';
-    return;
-  }
-  try {
-    const [session, products] = await Promise.all([api('/api/session'), api('/api/products')]);
-    state.user = session.user;
-    state.categories = session.categories;
-    state.importEnabled = session.import_enabled;
-    state.products = products.products;
-    reconcileCart();
-    saveCart();
+    state.user = (await api('/api/session')).user;
+    updateHeader();
+    await refreshCatalog();
     await renderRoute();
-    takePageNotice();
   } catch (error) {
-    $('#main').innerHTML = renderHTML(`<div class="shell section-space">{{0}}<button class="primary-button" onclick="location.reload()">Try again</button></div>`,
-      emptyState('Couldn’t load the store', error.message, '', '', 'box'),
-    );
+    showStoreError(error);
   }
 })();
 
@@ -527,14 +373,7 @@ function showPageNotice(notice) {
   if (!notice) return;
   if (notice.recoveryCode) showRecoveryCode(notice.recoveryCode);
   else if (notice.orderId) {
-    openModal(
-      'Your groceries are in good hands.',
-      renderHTML(`<div class="success-box"><div class="success-icon">{{0}}</div><h2>Thanks for shopping fresh.</h2><p>Order #FC{{1}} is confirmed.<br>Follow your delivery from the My orders page.</p><button class="primary-button" data-action="close-modal">View my order {{2}}</button></div>`,
-        icon('check'),
-        String(notice.orderId).padStart(4, '0'),
-        icon('arrow-right'),
-      ),
-      'success',
-    );
+    $('[data-confirmation-id]').textContent = String(notice.orderId).padStart(4, '0');
+    openModal('success');
   } else if (notice.message) toast(notice.message);
 }

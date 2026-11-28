@@ -2,20 +2,10 @@
 'use strict';
 const FREE_DELIVERY_CENTS = 3500;
 const DELIVERY_FEE_CENTS = 399;
-// API internet dùng để đọc/import dữ liệu nguồn. /api/... ở api.js là mô phỏng local.
+// Public source of the grocery catalog and product details.
 const GROCERY_API = {
   baseURL: 'https://dummyjson.com/products',
   category: 'groceries',
-};
-const categoryEmoji = {
-  Vegetables: '🥦',
-  'Fresh fruits': '🍓',
-  'Dairy & eggs': '🥛',
-  'Meat & seafood': '🐟',
-  Bakery: '🥐',
-  Pantry: '🌾',
-  Drinks: '🍊',
-  Snacks: '🥜',
 };
 const orderStatuses = ['Placed', 'Preparing', 'Out for delivery', 'Delivered'];
 let storedCart = {};
@@ -23,19 +13,18 @@ try {
   storedCart = JSON.parse(localStorage.getItem('freshcart-cart') || '{}');
 } catch {}
 const state = {
+  catalog: null,
+  catalogError: '',
   products: [],
   categories: [],
   user: null,
-  importEnabled: false,
   cart: {},
   homeCategory: 'All',
-  maxPrice: 10000,
+  maxPrice: null,
   inStock: false,
   sort: 'featured',
   modalMode: '',
   authReturn: null,
-  importDraft: null,
-  chart: null,
 };
 if (storedCart && typeof storedCart === 'object' && !Array.isArray(storedCart)) {
   for (const [id, qty] of Object.entries(storedCart))

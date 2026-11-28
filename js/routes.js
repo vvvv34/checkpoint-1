@@ -7,20 +7,12 @@ const pageFiles = {
   '/cart': 'cart.html',
   '/checkout': 'checkout.html',
   '/orders': 'orders.html',
-  '/admin': 'admin.html',
-  '/admin/products': 'admin-products.html',
-  '/admin/orders': 'admin-orders.html',
-  '/admin/slots': 'admin-slots.html',
-  '/admin/import': 'admin-import.html',
 };
 
 function pageHref(route) {
-  const [path, query = ''] = route.replace(/^#/, '').split('?');
-  const product = path.match(/^\/product\/(\d+)$/);
-  if (product) return './pages/product.html?id=' + product[1];
-  const file = pageFiles[path];
-  return file
-    ? './' + (file === 'index.html' ? '' : 'pages/') + file + (query ? '?' + query : '')
+  const path = route.replace(/^#/, '');
+  return path.startsWith('/') && !path.startsWith('//')
+    ? './index.html#' + path
     : route;
 }
 
@@ -41,19 +33,6 @@ function currentRoute() {
 
 function navigate(route, notice) {
   const url = new URL(pageHref(route), document.baseURI);
-  if (url.href === location.href) {
-    void renderRoute().then(() => showPageNotice(notice));
-    return;
-  }
-  if (notice)
-    sessionStorage.setItem('freshcart-page-notice', JSON.stringify({ url: url.href, notice }));
-  location.assign(url.href);
-}
-
-function takePageNotice() {
-  const saved = sessionStorage.getItem('freshcart-page-notice');
-  if (!saved) return;
-  sessionStorage.removeItem('freshcart-page-notice');
-  const { url, notice } = JSON.parse(saved);
-  if (url === location.href) showPageNotice(notice);
+  if (url.href !== location.href) history.pushState(null, '', url);
+  void renderRoute().then(() => showPageNotice(notice));
 }

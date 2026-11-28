@@ -1,6 +1,8 @@
 /* DOM integration checks for the localStorage storefront. */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { catalogFetch } = require('./catalog-fixture.cjs');
+const vm = require('node:vm');
 const { randomUUID, webcrypto } = require('node:crypto');
 const { JSDOM, VirtualConsole } = require(process.env.FRESHCART_JSDOM_PATH || 'jsdom');
 const base = process.env.FRESHCART_TEST_URL || 'http://127.0.0.1:5051';
@@ -29,16 +31,20 @@ w.HTMLDialogElement.prototype.close = function () {
 Object.defineProperty(w.crypto, 'randomUUID', { value: randomUUID });
 Object.defineProperty(w.crypto, 'subtle', { value: webcrypto.subtle });
 w.TextEncoder = TextEncoder;
-w.fetch = (url, options) => fetch(url, options);
-w.localStorage.setItem('freshcart-cart', JSON.stringify({ 1: 99, 999999: 1 }));
+w.fetch = catalogFetch;
+w.localStorage.setItem('freshcart-cart', JSON.stringify({ 17: 99, 999999: 1 }));
 const scripts = [
   ...fs.readFileSync('index.html', 'utf8').matchAll(/<script defer src="(\.\/js\/[^"]+)"/g),
 ]
-  .map((match) => match[1])
-  .filter((path) => !path.endsWith('chart.umd.js'));
-w.eval(scripts.map((path) => fs.readFileSync(path, 'utf8')).join('\n'));
-const $ = (selector) => w.document.querySelector(selector);
-const $$ = (selector) => [...w.document.querySelectorAll(selector)];
+  .map((match) => match[1]);
+for (const path of scripts) vm.runInContext(fs.readFileSync(path, 'utf8'), dom.getInternalVMContext());
+const $$ = (selector) => [...w.document.querySelectorAll(selector)].filter((element) =>
+  !element.closest('[hidden], dialog:not([open])') || ['modal', 'category-dropdown'].includes(element.id),
+);
+const $ = (selector) => $$(selector)[0] || null;
+const storeKey = 'freshcart-store-v1';
+const readSavedStore = () => JSON.parse(w.localStorage.getItem(storeKey));
+const summary = (container) => $$(container + ' .summary-line strong').map((item) => item.textContent);
 async function waitFor(condition, label) {
   const end = Date.now() + 6000;
   while (Date.now() < end) {
@@ -49,6 +55,7 @@ async function waitFor(condition, label) {
 }
 const click = (selector) => {
   assert.ok($(selector), `Missing ${selector}`);
+  $(selector).focus();
   $(selector).click();
 };
 function fill(form, values) {
@@ -62,7 +69,8 @@ function submit(form) {
   $(form).dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
 }
 async function route(path, condition) {
-  w.location.hash = path;
+  w.history.pushState(null, '', w.pageHref(path));
+  await w.renderRoute();
   await waitFor(condition, `route ${path}`);
 }
 (async () => {
@@ -79,8 +87,8 @@ async function route(path, condition) {
     $$('.trending-section .product-title').every((a) => !featured.includes(a.href)),
     'Home sections do not repeat products',
   );
-  click('[data-action="save-product"][data-id="1"]');
-  const save = $('[data-action="save-product"][data-id="1"]');
+  click('[data-action="save-product"][data-id="17"]');
+  const save = $('[data-action="save-product"][data-id="17"]');
   save.focus();
   save.click();
   assert.equal(w.document.activeElement, save, 'Saving retains focus');
@@ -90,12 +98,12 @@ async function route(path, condition) {
   $('#sort-select').value = 'price-high';
   $('#sort-select').dispatchEvent(new w.Event('change', { bubbles: true }));
   assert.match($('#active-filters').textContent, /In stock only/);
-  $('#search-input').value = 'Avocados';
+  $('#search-input').value = 'Apple';
   submit('#search-form');
   await waitFor(() => $('#result-count').textContent === '1 product', 'new search');
   assert.equal($('#stock-filter').checked, false);
   assert.equal($('#sort-select').value, 'featured');
-  click('[data-action="add"][data-id="1"]');
+  click('[data-action="add"][data-id="17"]');
   click('#cart-button');
   click('[data-action="checkout"]');
   click('[data-action="auth-switch"]');
@@ -106,20 +114,29 @@ async function route(path, condition) {
   });
   submit('#auth-form');
   await waitFor(
-    () => !!$('#checkout-form') && $('#modal-title').textContent === 'Save your recovery code',
+    () => !!$('#checkout-form') && $('#modal-title [data-dialog-title]').textContent.trim() === 'Save your recovery code',
     'register',
   );
   const recoveryCode = $('#modal input[readonly]').value;
   click('[data-action="close-modal"]');
   fill('#checkout-form', {
     name: 'Draft Name',
-    phone: '+84900123456',
+    phone: '-------',
     address: '123 Draft Street',
   });
   $('#checkout-form select').selectedIndex = 1;
   const slot = $('#checkout-form select').value;
   const token = $('#checkout-form').dataset.token;
+  const invalidCart = w.localStorage.getItem('freshcart-cart');
+  const invalidStore = w.localStorage.getItem(storeKey);
+  submit('#checkout-form');
+  await waitFor(() => $('#checkout-form .form-error').textContent.includes('valid phone'), 'invalid phone');
+  assert.equal(w.localStorage.getItem('freshcart-cart'), invalidCart);
+  assert.equal(w.localStorage.getItem(storeKey), invalidStore);
+  fill('#checkout-form', { phone: '+84 (900) 123-456' });
+  assert.deepEqual(summary('#checkout-form'), ['$1.99', '$3.99', '$5.98']);
   click('#cart-button');
+  assert.deepEqual(summary('#modal'), summary('#checkout-form'));
   click('#modal [data-action="increment"]');
   click('#modal-close');
   await waitFor(
@@ -129,6 +146,44 @@ async function route(path, condition) {
   assert.equal($('#checkout-form').elements.address.value, '123 Draft Street');
   assert.equal($('#checkout-form select').value, slot);
   assert.equal($('#checkout-form').dataset.token, token);
+  click('#cart-button');
+  click('#modal [data-action="remove"]');
+  click('#modal-close');
+  await waitFor(() => !$('#checkout-form'), 'removing the last basket item updates checkout');
+  assert.match($('#main').textContent, /Your basket is empty/);
+  assert.equal($('#cart-count').textContent, '0');
+  await route('/cart', () => !!$('#main h1'));
+  assert.equal($('#main [data-action="checkout"]'), null);
+  await route('/shop', () => !!$('#shop-grid'));
+  click('[data-action="add"][data-id="17"]');
+  await route('/cart', () => !!$('#main .cart-item'));
+  click('#main [data-action="remove"]');
+  assert.equal($('#modal').open, false, 'Removing on the basket page keeps the dialog closed');
+  assert.equal($('#main [data-action="checkout"]'), null);
+  await route('/shop', () => !!$('#shop-grid'));
+  click('[data-action="add"][data-id="17"]');
+  click('[data-action="increment"][data-id="17"]');
+  await route('/checkout', () => !!$('#checkout-form'));
+  assert.equal($('#checkout-form').elements.slot_id.value, slot);
+  const apple = vm.runInContext('state.catalog.find((p) => p.sourceId === 16)', dom.getInternalVMContext());
+  const originalPrice = apple.price_cents;
+  for (const [price, expected] of [
+    [1749, ['$34.98', '$3.99', '$38.97']],
+    [1750, ['$35.00', 'Free', '$35.00']],
+  ]) {
+    apple.price_cents = price;
+    await w.reloadProducts();
+    await w.renderRoute(false);
+    assert.deepEqual(summary('#checkout-form'), expected);
+    click('#cart-button');
+    assert.deepEqual(summary('#modal'), expected);
+    click('#modal-close');
+  }
+  apple.price_cents = originalPrice;
+  await w.reloadProducts();
+  await w.renderRoute(false);
+  const stockBefore = w.availableProducts(w.readStore()).find((p) => p.id === 17).stock;
+  const bookedBefore = (await w.api('/api/delivery-slots')).slots.find((s) => s.id === Number(slot)).booked;
   const originalApi = w.api;
   let conflict = true;
   w.api = async (path, method, data) => {
@@ -155,6 +210,13 @@ async function route(path, condition) {
   $('#checkout-form select').selectedIndex = 1;
   submit('#checkout-form');
   await waitFor(() => !!$('.order-card'), 'order placed');
+  assert.equal($('#cart-count').textContent, '0');
+  assert.equal(w.availableProducts(w.readStore()).find((p) => p.id === 17).stock, stockBefore - 2);
+  await w.refreshCatalog();
+  assert.equal(w.availableProducts(w.readStore()).find((p) => p.id === 17).stock, stockBefore - 2);
+  const placedOrder = readSavedStore().orders[0];
+  assert.equal(placedOrder.delivery_cents, 399);
+  assert.equal((await w.api('/api/delivery-slots')).slots.find((s) => s.id === placedOrder.slot_id).booked, bookedBefore + 1);
   click('[data-action="close-modal"]');
   assert.ok($('.order-receipt').textContent.includes('Subtotal'));
   click('[data-action="edit-order"]');
@@ -169,8 +231,10 @@ async function route(path, condition) {
   click('[data-action="confirm-cancel-order"]');
   await waitFor(() => $('.status-pill').textContent === 'Cancelled', 'cancelled order');
   assert.ok(!$('.order-card [data-action="edit-order"]'));
+  assert.equal(w.availableProducts(w.readStore()).find((p) => p.id === 17).stock, stockBefore);
+  assert.equal((await w.api('/api/delivery-slots')).slots.find((s) => s.id === placedOrder.slot_id).booked, bookedBefore);
   await route('/shop', () => !!$('#shop-grid'));
-  click('[data-action="add"][data-id="1"]');
+  click('[data-action="add"][data-id="17"]');
   click('#account-button');
   click('[data-action="logout"]');
   await waitFor(() => !!$('.market-hero'), 'sign out');
@@ -188,15 +252,38 @@ async function route(path, condition) {
   });
   submit('#recover-form');
   await waitFor(
-    () => $('#modal-title').textContent === 'Save your recovery code',
+    () => $('#modal-title [data-dialog-title]').textContent.trim() === 'Save your recovery code',
     'recovered account',
   );
   assert.notEqual($('#modal input[readonly]').value, recoveryCode);
   click('[data-action="close-modal"]');
   await waitFor(() => !!$('.order-card'), 'recovery destination');
+  const legacyStore = readSavedStore();
+  legacyStore.catalogVersion = 1;
+  legacyStore.products.push({
+    id: 1, name: 'Organic Hass Avocados', image: './assets/images/avocado.jpg', stock: 30, active: true,
+  });
+  const { sourceId, ...legacyItem } = placedOrder.items[0];
+  legacyStore.orders.push({
+    ...placedOrder, id: 2, status: 'Placed',
+    items: [{ ...legacyItem, product_id: 1, name: 'Organic Hass Avocados' }],
+  });
+  w.localStorage.setItem(storeKey, JSON.stringify(legacyStore));
+  const legacyOrder = (await w.api('/api/orders')).orders.find((order) => order.id === 2);
+  assert.equal(legacyOrder.status, 'Placed');
+  assert.equal(w.availableProducts(w.readStore()).some((p) => p.id === 1), false);
+  await w.api('/api/orders/2', 'PATCH', { action: 'cancel' });
+  assert.equal(readSavedStore().orders.find((order) => order.id === 2).status, 'Cancelled');
+  assert.equal(readSavedStore().products.find((p) => p.id === 1).stock, 30);
+  assert.equal((await w.api('/api/delivery-slots')).slots.find((s) => s.id === placedOrder.slot_id).booked, bookedBefore);
+  for (const badStore of ['', '{"orders":', JSON.stringify({ ...legacyStore, orders: [null] })]) {
+    w.localStorage.setItem(storeKey, badStore);
+    assert.throws(() => w.readStore(), /Saved store data could not be read/);
+    assert.equal(w.localStorage.getItem(storeKey), badStore);
+  }
   assert.deepEqual(failures, [], 'No unhandled JavaScript errors');
   console.log(
-    'PASS discovery, filter visibility, focus, draft preservation, conflict recovery, receipt, editing, cancellation, basket retention, recovery',
+    'PASS basket and checkout, invalid form, conflict recovery, receipt, editing, cancellation, basket retention, old orders and unreadable storage',
   );
   w.close();
 })().catch((error) => {

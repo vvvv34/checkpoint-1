@@ -1,41 +1,68 @@
 const storeKey = 'freshcart-store-v1';
 const nextId = (rows) => rows.reduce((max, row) => Math.max(max, row.id), 0) + 1;
-const categories = Object.keys(categoryEmoji);
 
 function readStore() {
   const saved = localStorage.getItem(storeKey);
-  if (saved) {
-    const store = JSON.parse(saved);
-    if (store.catalogVersion !== 2) {
-      // Retain archived rows so existing orders can still return stock on cancellation.
-      for (const product of store.products) {
-        const seed = demoProducts[product.id - 1];
-        if (
-          seed &&
-          product.name === seed[0] &&
-          product.image === './assets/images/' + seed[3] + '.jpg'
-        ) {
-          product.active = false;
-        }
-      }
-      for (const product of originalCatalog) {
-        if (!store.products.some((row) => row.source_id && row.source_id === product.source_id)) {
-          store.products.push({ ...product, id: nextId(store.products) });
-        }
-      }
-      store.catalogVersion = 2;
-      localStorage.setItem(storeKey, JSON.stringify(store));
+  if (saved !== null) {
+    const invalidStore = () =>
+      new HttpError(
+        'Saved store data could not be read in this browser. The saved data is still there. Restore a valid backup and try again.',
+        500,
+      );
+    let store;
+    try {
+      store = JSON.parse(saved);
+    } catch {
+      throw invalidStore();
+    }
+    const isRow = (row) => row && typeof row === 'object' && !Array.isArray(row);
+    if (
+      !isRow(store) ||
+      !['users', 'products', 'orders', 'slots'].every(
+        (key) => Array.isArray(store[key]) && store[key].every(isRow),
+      ) ||
+      !store.orders.every((order) => Array.isArray(order.items) && order.items.every(isRow))
+    ) {
+      throw invalidStore();
     }
     return store;
   }
-  return {
-    catalogVersion: 2,
-    userId: null,
-    users: [{ id: 1, name: 'FreshCart Admin', email: 'admin@freshcart.local', role: 'admin' }],
-    orders: [],
-    slots: [],
-    products: originalCatalog.map((product) => ({ ...product })),
-  };
+  return { userId: null, users: [], orders: [], slots: [], products: [] };
+}
+
+// Preserve IDs used in links, baskets and receipts before the switch to the live API.
+const previousGroceryIds = [
+  16, 17, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 37, 38, 39, 40, 42,
+];
+const firstPreviousId = 17;
+const newProductIdOffset = 1_000_000;
+
+function availableProducts(store) {
+  const legacyIds = new Map();
+  const previousSources = new Map(previousGroceryIds.map((sourceId, index) => [firstPreviousId + index, sourceId]));
+  const usedIds = new Set();
+  for (const product of store.products) {
+    usedIds.add(product.id);
+    const match = /^dummyjson:([1-9]\d*)$/.exec(product.source_id || '');
+    const sourceId = match ? Number(match[1]) : null;
+    previousSources.set(product.id, sourceId);
+    if (sourceId && (product.active || !legacyIds.has(sourceId))) legacyIds.set(sourceId, product.id);
+  }
+  const reserved = new Map();
+  for (const order of store.orders) {
+    if (order.status === 'Cancelled') continue;
+    for (const item of order.items) {
+      const sourceId = item.sourceId ?? previousSources.get(item.product_id);
+      if (sourceId) reserved.set(sourceId, (reserved.get(sourceId) || 0) + item.quantity);
+    }
+  }
+  return (state.catalog || []).map((product) => {
+    const previousIndex = previousGroceryIds.indexOf(product.sourceId);
+    const previousId = previousIndex < 0 ? null : previousIndex + firstPreviousId;
+    const id = legacyIds.get(product.sourceId) ??
+      (previousId && !usedIds.has(previousId) ? previousId : newProductIdOffset + product.sourceId);
+    return { ...product, id, stock: Math.max(0, product.stock - (reserved.get(product.sourceId) || 0)) };
+  });
 }
 
 function localDate(offset = 0) {
@@ -80,7 +107,7 @@ async function credentialHash(value, salt) {
 }
 
 const publicUser = (user) =>
-  user ? { id: user.id, name: user.name, email: user.email, role: user.role } : null;
+  user ? { id: user.id, name: user.name, email: user.email } : null;
 
 async function localRequest(path, method, data) {
   const store = readStore();
@@ -94,16 +121,7 @@ async function localRequest(path, method, data) {
     return user;
   }
 
-  if (path === '/api/session') {
-    return {
-      user: publicUser(user),
-      categories,
-      import_enabled: true,
-      catalog_provider: 'DummyJSON',
-    };
-  }
-  if (path === '/api/products')
-    return { products: store.products.filter((product) => product.active) };
+  if (path === '/api/session') return { user: publicUser(user) };
   if (path === '/api/delivery-slots') return { slots: slotsFor(store) };
 
   if (path === '/api/auth/logout') {
@@ -128,7 +146,7 @@ async function localRequest(path, method, data) {
     if (path === '/api/auth/register') {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError('Enter a valid email.');
       if (account) throw new HttpError('That email already has a local account.', 409);
-      account = { id: nextId(store.users), name: text(data, 'name', 80), email, role: 'customer' };
+      account = { id: nextId(store.users), name: text(data, 'name', 80), email };
       store.users.push(account);
       recoveryCode = await setCredentials(account, password);
     } else if (path === '/api/auth/recover') {
@@ -148,141 +166,33 @@ async function localRequest(path, method, data) {
     return save({ user: publicUser(account), recovery_code: recoveryCode });
   }
 
-  if (path.startsWith('/api/admin/') && requireUser().role !== 'admin') {
-    throw new HttpError('Administrator access is required.', 403);
-  }
-  if (path === '/api/orders' || path === '/api/admin/orders') {
+  if (path === '/api/orders') {
     requireUser();
     if (method === 'GET') {
-      return {
-        orders: store.orders
-          .filter((order) => path.includes('/admin/') || order.user_id === user.id)
-          .reverse(),
-      };
+      return { orders: store.orders.filter((order) => order.user_id === user.id).reverse() };
     }
-    return save(placeLocalOrder(store, user, data));
+    if (method === 'POST') return save(placeLocalOrder(store, user, data));
   }
 
-  const orderMatch = path.match(/^\/api\/(admin\/)?orders\/(\d+)$/);
+  const orderMatch = path.match(/^\/api\/orders\/(\d+)$/);
   if (orderMatch && method === 'PATCH') {
     requireUser();
     const order = store.orders.find(
-      (row) => row.id === Number(orderMatch[2]) && (orderMatch[1] || row.user_id === user.id),
+      (row) => row.id === Number(orderMatch[1]) && row.user_id === user.id,
     );
     if (!order) throw new HttpError('Order not found.', 404);
-    if (orderMatch[1]) {
-      if (
-        orderStatuses.indexOf(order.status) < 0 ||
-        orderStatuses[orderStatuses.indexOf(order.status) + 1] !== data.status ||
-        !data.status
-      ) {
-        throw new HttpError('Orders must progress one step at a time.');
-      }
-      order.status = data.status;
-    } else {
-      if (order.status !== 'Placed') throw new HttpError('Only placed orders can be changed.', 409);
-      if (data.action === 'cancel') {
-        for (const item of order.items) {
-          store.products.find((product) => product.id === item.product_id).stock += item.quantity;
-        }
-        order.status = 'Cancelled';
-      } else {
-        Object.assign(order, deliveryDetails(data));
-      }
-    }
+    if (order.status !== 'Placed') throw new HttpError('Only placed orders can be changed.', 409);
+    if (data.action === 'cancel') order.status = 'Cancelled';
+    else Object.assign(order, deliveryDetails(data));
     return save({ success: true });
   }
 
-  const slotMatch = path.match(/^\/api\/admin\/delivery-slots\/(\d+)$/);
-  if (slotMatch) {
-    const slot = slotsFor(store).find((row) => row.id === Number(slotMatch[1]));
-    if (!slot) throw new HttpError('Delivery slot not found.', 404);
-    const capacity = integer(data.capacity, 'Capacity', slot.booked, 100);
-    store.slots = store.slots.filter((row) => row.id !== slot.id);
-    store.slots.push({ id: slot.id, capacity });
-    return save({ success: true });
-  }
-  if (path === '/api/admin/summary') return localSummary(store);
-  if (path === '/api/admin/import-preview')
-    return { product: await fetchProduct(text(data, 'identifier', 2000)) };
-  if (path === '/api/admin/catalog-sync') {
-    let created = 0;
-    let updated = 0;
-    for (const product of await fetchCatalog()) {
-      const existing = store.products.find((row) => row.source_id === product.source_id);
-      const source = { source_price_cents: product.price_cents, source_currency: 'USD' };
-      if (existing) {
-        const { stock, price_cents, ...details } = product;
-        Object.assign(existing, details, source);
-        updated++;
-      } else {
-        store.products.push({
-          ...product,
-          ...source,
-          id: nextId(store.products),
-          active: true,
-          old_price_cents: 0,
-        });
-        created++;
-      }
-    }
-    return save({ created, updated });
-  }
-
-  const productMatch = path.match(/^\/api\/admin\/products(?:\/(\d+))?$/);
-  if (productMatch) {
-    const id = productMatch[1] ? Number(productMatch[1]) : nextId(store.products);
-    const existing = store.products.find((row) => row.id === id && row.active);
-    if (productMatch[1] && !existing) throw new HttpError('Product not found.', 404);
-    if (method === 'DELETE') {
-      existing.active = false;
-    } else {
-      const [
-        name,
-        category,
-        unit,
-        image,
-        price_cents,
-        old_price_cents,
-        stock,
-        description,
-        source_id,
-        source_price_cents,
-        source_currency,
-      ] = productValues(data, categories);
-      if (
-        source_id &&
-        store.products.some((row) => row.active && row.id !== id && row.source_id === source_id)
-      ) {
-        throw new HttpError('This product is already imported.', 409);
-      }
-      const product = {
-        id,
-        name,
-        category,
-        unit,
-        image,
-        price_cents,
-        old_price_cents,
-        stock,
-        description,
-        source_id,
-        source_price_cents,
-        source_currency,
-        active: true,
-      };
-      if (existing) Object.assign(existing, product);
-      else store.products.push(product);
-    }
-    return save({ id, success: true });
-  }
   throw new HttpError('This action is unavailable.', 404);
 }
 
 async function matchesPassword(account, password) {
-  return account.password
-    ? account.password === (await credentialHash(password, account.salt))
-    : account.id === 1 && password === 'FreshCart123!';
+  return Boolean(account.password) &&
+    account.password === (await credentialHash(password, account.salt));
 }
 
 async function setCredentials(account, password) {
@@ -296,7 +206,8 @@ async function setCredentials(account, password) {
 
 function deliveryDetails(data) {
   const phone = text(data, 'phone', 30);
-  if (!/^[+\d\s().-]{7,30}$/.test(phone)) throw new HttpError('Please enter a valid phone number.');
+  if (!/^\+?[\d ().-]+$/.test(phone) || phone.replace(/\D/g, '').length < 7)
+    throw new HttpError('Please enter a valid phone number.');
   return { name: text(data, 'name', 80), address: text(data, 'address', 500), phone };
 }
 
@@ -318,17 +229,17 @@ function placeLocalOrder(store, user, data) {
   }
   const quantities = new Map();
   for (const item of data.items) {
-    const id = integer(item.product_id, 'Product ID', 1);
+    const id = integer(item.product_id, 'Product ID', 1, Number.MAX_SAFE_INTEGER);
     const quantity = integer(item.quantity, 'Quantity', 1, 99);
     quantities.set(id, integer((quantities.get(id) ?? 0) + quantity, 'Quantity', 1, 99));
   }
+  const products = availableProducts(store);
   const items = Array.from(quantities, ([product_id, quantity]) => {
-    const product = store.products.find((row) => row.id === product_id && row.active);
+    const product = products.find((row) => row.id === product_id);
     if (!product || product.stock < quantity)
       throw new HttpError('An item is out of stock. Update your basket.', 409);
-    product.stock -= quantity;
-    const { name, unit, image, price_cents } = product;
-    return { product_id, quantity, name, unit, image, price_cents };
+    const { sourceId, name, unit, image, price_cents } = product;
+    return { product_id, sourceId, quantity, name, unit, image, price_cents };
   });
   const subtotal_cents = items.reduce((sum, item) => sum + item.price_cents * item.quantity, 0);
   const delivery_cents = subtotal_cents >= FREE_DELIVERY_CENTS ? 0 : DELIVERY_FEE_CENTS;
@@ -353,34 +264,6 @@ function placeLocalOrder(store, user, data) {
   return { id };
 }
 
-function localSummary(store) {
-  const orders = store.orders.filter((order) => order.status !== 'Cancelled');
-  const products = new Map();
-  const daily = new Map();
-  for (const order of orders) {
-    const date = order.created_at.slice(0, 10);
-    daily.set(date, (daily.get(date) ?? 0) + order.total_cents);
-    for (const item of order.items) {
-      const key = JSON.stringify([item.product_id, item.name]);
-      const row = products.get(key) ?? { name: item.name, quantity: 0, revenue_cents: 0 };
-      row.quantity += item.quantity;
-      row.revenue_cents += item.quantity * item.price_cents;
-      products.set(key, row);
-    }
-  }
-  return {
-    orders: orders.length,
-    revenue_cents: orders.reduce((sum, order) => sum + order.total_cents, 0),
-    pending: orders.filter((order) => order.status !== 'Delivered').length,
-    low_stock: store.products.filter((product) => product.active && product.stock < 10).length,
-    bestsellers: [...products.values()].sort((a, b) => b.quantity - a.quantity).slice(0, 5),
-    daily: [...daily.keys()]
-      .sort()
-      .slice(-7)
-      .map((date) => ({ date, revenue_cents: daily.get(date) })),
-  };
-}
-
 async function api(path, method = 'GET', data = {}) {
   if (path === '/api/chat') return requestChat(data);
   if (method !== 'GET' && navigator.locks) {
@@ -389,9 +272,11 @@ async function api(path, method = 'GET', data = {}) {
   return localRequest(path, method, data);
 }
 
-async function reloadProducts() {
-  state.products = (await api('/api/products')).products;
-  reconcileCart();
+function reloadProducts() {
+  state.products = availableProducts(readStore());
+  state.categories = [...new Set(state.products.map((product) => product.category))];
+  if (state.catalog) reconcileCart();
+  else updateHeader();
 }
 
 async function requestChat({ message, history }) {

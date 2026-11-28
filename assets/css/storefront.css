@@ -735,9 +735,6 @@
   font-size: 13px;
   line-height: 1.9;
 }
-.empty-catalog-actions {
-  margin: 25px 0;
-}
 .empty-catalog .catalog-note {
   font-size: 11px;
 }
@@ -1528,17 +1525,6 @@
   border: 1px solid var(--line);
   border-radius: 6px;
   font-size: 12px;
-}
-.delivery-capacity .table-action {
-  background: var(--lavender);
-  border-radius: 6px;
-  padding: 5px 12px;
-  font-size: 12px;
-  color: var(--purple);
-  font-weight: 600;
-}
-.delivery-capacity .table-action:hover {
-  background: #e0e9df;
 }
 @media (min-width: 1500px) {
   .delivery-planner {
@@ -2505,9 +2491,6 @@ h3 {
 .footer-main > div:nth-child(3) {
   display: block;
 }
-.delivery-capacity .table-action:hover {
-  background: #e0e9df;
-}
 .chat-input:focus-visible,
 button:focus-visible,
 a:focus-visible,
@@ -2557,8 +2540,7 @@ textarea:focus-visible {
 .primary-button,
 .secondary-button,
 .light-button,
-.add-button,
-.table-action {
+.add-button {
   min-height: 44px;
 }
 .icon-button,
@@ -2623,11 +2605,6 @@ textarea:focus-visible {
   max-width: 480px;
   margin-inline: auto;
 }
-.table-wrap {
-  max-width: 100%;
-  overflow: auto;
-}
-.admin-content,
 .shop-products {
   min-width: 0;
 }
@@ -2663,10 +2640,6 @@ textarea:focus-visible {
   min-height: 28px;
 }
 .delivery-capacity input {
-  min-height: 44px;
-}
-.delivery-capacity .table-action {
-  min-width: 52px;
   min-height: 44px;
 }
 .delivery-status {
@@ -2720,9 +2693,6 @@ textarea:focus-visible {
 .panel {
   box-shadow: none;
 }
-.metric-card {
-  box-shadow: none;
-}
 .filter-category.active {
   border-color: #a8baa5;
 }
@@ -2771,11 +2741,6 @@ textarea:focus-visible {
   }
   .nav-row {
     width: 100%;
-  }
-  .admin-sidebar a {
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
   }
   .page-heading h1 {
     font-size: 30px;
@@ -2919,8 +2884,7 @@ textarea:focus-visible {
   .footer-main h2 {
     font-size: 13px;
   }
-  .page-heading h1,
-  .admin-content .page-heading h1 {
+  .page-heading h1 {
     font-size: 26px;
   }
   .page-heading p {
@@ -3157,10 +3121,24 @@ textarea:focus-visible {
   }
 }
 
-/* Dữ liệu nguồn API tách rõ khỏi giá/tồn kho cửa hàng đang dùng cho đơn demo. */
-.source-product-panel { margin:32px 0; padding:26px; border:1px solid var(--border,#dfe5e2); border-radius:16px; background:#fff; }
-.source-product-panel h2 { margin:8px 0 12px; font-size:24px; }
-.source-product-content { display:grid; grid-template-columns:140px minmax(0,1fr); gap:24px; align-items:center; margin-top:22px; }
-.source-product-content img { width:140px; height:140px; object-fit:contain; }
-.source-product-content p { line-height:1.7; }
-@media(max-width:600px) { .source-product-content { grid-template-columns:1fr; } .source-product-panel { padding:20px; } }
+[hidden] {
+  display: none !important;
+}
+.list-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 20px 0;
+}
+[data-chat-turn] {
+  display: grid;
+  gap: 8px;
+}
+[data-chat-turn] .shopper {
+  justify-self: end;
+}
+form[aria-busy="true"] button[type="submit"] {
+  cursor: progress;
+}

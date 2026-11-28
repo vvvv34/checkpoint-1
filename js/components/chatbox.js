@@ -100,22 +100,30 @@ function recommendGroceries(message, products) {
   };
 }
 (() => {
-    const launcher = document.createElement('button');
-    launcher.className = 'chat-launcher';
-    launcher.type = 'button';
-    launcher.id = 'chat-launcher';
-    launcher.setAttribute('aria-expanded', 'false');
-    launcher.setAttribute('aria-controls', 'grocery-chat');
-    launcher.innerHTML = renderHTML(`<span aria-hidden="true">✦</span> Ask FreshCart`);
-    const panel = document.createElement('section');
-    panel.id = 'grocery-chat';
-    panel.className = 'grocery-chat';
-    panel.hidden = true;
-    panel.setAttribute('aria-labelledby', 'chat-heading');
-    panel.innerHTML = renderHTML(`<header class="chat-header"><div><span class="chat-avatar" aria-hidden="true">✦</span><div><h2 id="chat-heading">Grocery assistant</h2><p>Product suggestions from the current catalog</p></div></div><button type="button" id="chat-close" aria-label="Close grocery chat">{{0}}</button></header><div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions"><div class="chat-message helper">Hi! What are you shopping for? Tell me a meal idea, a product, or your budget.</div></div><div class="chat-suggestions"><button type="button" data-chat-prompt="Breakfast under $10">Breakfast under $10</button><button type="button" data-chat-prompt="Salad ideas">Salad ideas</button><button type="button" data-chat-prompt="Recommend cheap snacks">Budget snacks</button></div><form id="chat-form"><label class="sr-only" for="chat-input">Ask for grocery recommendations</label><input id="chat-input" placeholder="Try “snacks under $8”…" autocomplete="off" maxlength="300" required><button type="submit" aria-label="Send message">{{1}}</button></form><p class="chat-footnote">Messages may be sent to Groq · Prices exclude delivery</p>`, icon('x'), icon('arrow-right'));
-    document.body.append(launcher, panel);
-    const input = panel.querySelector('#chat-input'),
-      log = panel.querySelector('#chat-messages');
+    const launcher = $('#chat-launcher');
+    const panel = $('#grocery-chat');
+    const input = $('#chat-input');
+    const log = $('#chat-messages');
+    const form = $('#chat-form');
+    const turns = [];
+    const turnSlots = $$('[data-chat-turn]', log);
+    function showTurns() {
+      fillSlots(turnSlots, turns, (slot, turn) => {
+        setText(slot, '[data-chat-question]', turn.question);
+        setText(slot, '[data-chat-reply]', turn.reply?.text || 'Checking the catalog…');
+        const link = $('[data-chat-server]', slot);
+        link.hidden = !turn.serverLink;
+        if (turn.serverLink) link.href = turn.serverLink;
+        fillSlots($$('.chat-pick', slot), turn.reply?.products || [], (card, product) => {
+          const current = state.products.find((item) => item.id === product.id) || product;
+          fillImage($('img', card), current);
+          setText(card, '[data-chat-product]', current.name).href = pageHref('/product/' + current.id);
+          setText(card, '[data-chat-price]', `${money(current.price_cents)} · ${current.unit}`);
+          fillAddControl($('[data-add]', card), current);
+        });
+      });
+      log.scrollTop = log.scrollHeight;
+    }
     function close() {
       panel.hidden = true;
       launcher.setAttribute('aria-expanded', 'false');
@@ -144,10 +152,10 @@ function recommendGroceries(message, products) {
       if (busy) return;
       const text = message.trim();
       if (!text) return;
-      const user = document.createElement('div');
-      user.className = 'chat-message shopper';
-      user.textContent = text;
-      log.append(user);
+      const turn = { question: text };
+      turns.push(turn);
+      if (turns.length > turnSlots.length) turns.shift();
+      showTurns();
       const onlyBudget = /^(?:under|below|budget|less than|up to|max|\$)/i.test(text);
       const query = onlyBudget && lastTopic ? lastTopic + ' ' + text : text;
       if (!onlyBudget)
@@ -156,16 +164,12 @@ function recommendGroceries(message, products) {
           '',
         );
       busy = true;
-      const submit = panel.querySelector('#chat-form button');
+      const submit = $('button[type="submit"]', form);
+      const suggestions = $$('[data-chat-prompt]', panel);
       submit.disabled = true;
-      panel.querySelector('#chat-form').setAttribute('aria-busy', 'true');
-      panel.querySelectorAll('[data-chat-prompt]').forEach((button) => (button.disabled = true));
-      const pending = document.createElement('div');
-      pending.className = 'chat-message helper';
-      pending.textContent = 'Checking the catalog…';
-      log.append(pending);
+      form.setAttribute('aria-busy', 'true');
+      suggestions.forEach((button) => { button.disabled = true; });
       input.value = '';
-      log.scrollTop = log.scrollHeight;
       let reply;
       let needsChatServer = false;
       try {
@@ -185,56 +189,23 @@ function recommendGroceries(message, products) {
           ' Using catalog suggestions for now. ' +
           reply.text;
       } finally {
-        pending.remove();
         busy = false;
         submit.disabled = false;
-        panel.querySelector('#chat-form').removeAttribute('aria-busy');
-        panel.querySelectorAll('[data-chat-prompt]').forEach((button) => (button.disabled = false));
+        form.removeAttribute('aria-busy');
+        suggestions.forEach((button) => { button.disabled = false; });
       }
       history.push(
         { role: 'user', content: text },
         { role: 'assistant', content: reply.text.slice(0, 1500) },
       );
       if (history.length > 8) history.splice(0, history.length - 8);
-      const answer = document.createElement('div');
-      answer.className = 'chat-message helper';
-      const copy = document.createElement('p');
-      copy.textContent = reply.text;
-      answer.append(copy);
-      if (
-        needsChatServer &&
-        ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) &&
-        location.port !== '5050'
-      ) {
-        const link = document.createElement('a');
-        link.href = 'http://127.0.0.1:5050' + location.pathname + location.search + location.hash;
-        link.textContent = 'Open FreshCart with Groq chat';
-        answer.append(link);
-      }
-      if (reply.products.length) {
-        const list = document.createElement('div');
-        list.className = 'chat-picks';
-        list.innerHTML = reply.products
-          .map((p) =>
-            renderHTML(`<article class="chat-pick">{{0}}<div><a href="#/product/{{1}}" data-chat-product>{{2}}</a><small>{{3}} · {{4}}</small><div data-add="{{5}}">{{6}}</div></div></article>`,
-              imageTag(p.image, p.name),
-              p.id,
-              escapeHTML(p.name),
-              money(p.price_cents),
-              escapeHTML(p.unit),
-              p.id,
-              addControl(p),
-            ),
-          )
-          .join('');
-        answer.append(list);
-      }
-      log.append(answer);
-      while (log.children.length > 21) log.firstElementChild.remove();
-      log.scrollTop = log.scrollHeight;
+      turn.reply = reply;
+      if (needsChatServer && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) && location.port !== '5050')
+        turn.serverLink = 'http://127.0.0.1:5050' + location.pathname + location.search + location.hash;
+      showTurns();
       if (!panel.hidden && panel.contains(document.activeElement)) input.focus();
     }
-    panel.querySelector('#chat-form').addEventListener('submit', (event) => {
+    form.addEventListener('submit', (event) => {
       event.preventDefault();
       send(input.value);
     });

@@ -23,7 +23,7 @@ function changeQuantity(id, delta) {
   const p = state.products.find((p) => p.id === Number(id));
   if (!p) return;
   const next = (state.cart[id] || 0) + delta;
-  if (next > Math.min(p.stock, 99))
+  if (delta > 0 && next > Math.min(p.stock, 99))
     return toast('That’s all the available stock for this product.');
   if (next <= 0) delete state.cart[id];
   else state.cart[id] = next;
@@ -32,21 +32,21 @@ function changeQuantity(id, delta) {
   const parent = active?.closest('[data-add]');
   saveCart();
   refreshAddControls();
+  const scope = active.closest('[data-cart-area]');
+  const { path } = currentRoute();
   if (state.modalMode === 'cart') renderCart();
-  if (state.modalMode === 'cart') {
-    const row = $$('[data-action="' + action + '"]').find(
-      (button) => Number(button.dataset.id) === id && button.closest('#modal'),
-    );
-    (row || $('#modal-close')).focus({
-      preventScroll: true,
-    });
+  if (path === '/cart') fillCartArea($('[data-cart-area="page"]'));
+  if (path === '/checkout') void renderRoute(false);
+  if (scope) {
+    const buttons = $$('button:not(:disabled)', scope).filter((button) => !button.closest('[hidden]'));
+    (buttons.find((button) => button.dataset.action === action && Number(button.dataset.id) === id)
+      || buttons.find((button) => button.dataset.action === 'remove')
+      || $('a.primary-button:not([hidden])', scope)
+      || (state.modalMode === 'cart' ? $('#modal-close') : $('#main'))).focus({ preventScroll: true });
   } else if (parent && action) {
-    const replacement = $('[data-action="' + action + '"]', parent) || $('button', parent);
-    replacement?.focus({
-      preventScroll: true,
-    });
+    const buttons = $$('button:not(:disabled)', parent).filter((button) => !button.closest('[hidden]'));
+    (buttons.find((button) => button.dataset.action === action) || buttons[0])?.focus({ preventScroll: true });
   }
-  if (['/cart', '/checkout'].includes(currentRoute().path)) renderRoute(false);
 }
 function reconcileCart() {
   const changes = [];
@@ -63,13 +63,4 @@ function reconcileCart() {
   }
   if (changes.length) state.basketChanges = [...(state.basketChanges || []), ...changes];
   saveCart();
-}
-function basketNotice() {
-  return state.basketChanges?.length
-    ? renderHTML(`<section class="shell basket-notice" role="status"><strong>Your basket was updated</strong><ul>{{0}}</ul><button class="secondary-button" data-action="dismiss-basket-notice">Got it</button></section>`,
-        state.basketChanges
-          .map((change) => renderHTML(`<li>{{0}}</li>`, escapeHTML(change)))
-          .join(''),
-      )
-    : '';
 }

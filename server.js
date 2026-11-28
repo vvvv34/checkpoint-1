@@ -28,12 +28,11 @@ class HttpError extends Error {
 async function staticFile(req, res, path) {
   if (!['GET', 'HEAD'].includes(req.method)) throw new HttpError('Method not allowed.', 405);
   let filename;
-  if (path === '/') filename = resolve(ROOT, 'index.html');
-  else if (path === '/index.html' || /^\/pages\/[a-z][a-z-]*\.html$/.test(path)) {
-    filename = resolve(ROOT, path.slice(1));
-  } else if (/^\/[a-z][a-z-]*\.html$/.test(path)) {
-    res.writeHead(308, { Location: '/pages' + path + new URL(req.url, 'http://localhost').search });
-    return res.end();
+  if (
+    path === '/' || path === '/index.html' ||
+    /^\/(?:pages\/)?(?:products|offers|saved|product|cart|checkout|orders)\.html$/.test(path)
+  ) {
+    filename = resolve(ROOT, 'index.html');
   } else if (path.startsWith('/assets/')) {
     filename = resolve(ROOT, 'assets', '.' + path.slice(path.indexOf('/', 1)));
     if (!filename.startsWith(resolve(ROOT, 'assets') + sep)) throw new HttpError('Not found.', 404);
