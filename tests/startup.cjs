@@ -19,8 +19,10 @@ async function waitFor(check) {
   const projectUrl = 'https://example.test/checkpoint-1/';
   const projectPage = new JSDOM(authored, { url: projectUrl, runScripts: 'dangerously' });
   try {
-    assert.ok(projectPage.window.document.querySelector('section#grocery-chat'));
-    assert.equal(projectPage.window.document.baseURI, projectUrl, 'Assets resolve under the Pages project path');
+    const { document } = projectPage.window;
+    assert.ok(document.querySelector('section#grocery-chat'));
+    assert.equal(document.baseURI, projectUrl, 'Assets resolve under the Pages project path');
+    assert.equal(document.querySelector('[data-nav="shop"]').href, projectUrl + '#/shop');
   } finally {
     projectPage.window.close();
   }
@@ -60,8 +62,9 @@ async function waitFor(check) {
         assert.ok(main.querySelector(`[data-view="${view}"]:not([hidden]) .product-card:not([hidden])`));
       }
       if (path === '/') {
-        location.hash = '#/shop';
+        document.querySelector('[data-nav="shop"]').click();
         await waitFor(() => !document.querySelector('[data-view="/shop"]').hidden);
+        assert.equal(location.hash, '#/shop');
       }
     } finally {
       dom.window.close();

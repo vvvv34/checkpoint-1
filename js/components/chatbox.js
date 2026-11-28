@@ -105,6 +105,7 @@ function recommendGroceries(message, products) {
     const input = $('#chat-input');
     const log = $('#chat-messages');
     const form = $('#chat-form');
+    const isGitHubPages = location.hostname.endsWith('.github.io');
     const turns = [];
     const turnSlots = $$('[data-chat-turn]', log);
     function showTurns() {
@@ -173,14 +174,15 @@ function recommendGroceries(message, products) {
       let reply;
       let needsChatServer = false;
       try {
-        const result = await api('/api/chat', 'POST', {
-          message: text,
-          history: history.slice(-8),
-        });
-        reply = {
-          text: result.text,
-          products: result.products,
-        };
+        if (isGitHubPages) {
+          reply = recommendGroceries(query, state.products);
+          reply.text = 'Catalog suggestions. ' + reply.text;
+        } else {
+          reply = await api('/api/chat', 'POST', {
+            message: text,
+            history: history.slice(-8),
+          });
+        }
       } catch (error) {
         needsChatServer = error.code === 'CHAT_SERVER_REQUIRED';
         reply = recommendGroceries(query, state.products);

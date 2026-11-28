@@ -12,7 +12,7 @@ const pageFiles = {
 function pageHref(route) {
   const path = route.replace(/^#/, '');
   return path.startsWith('/') && !path.startsWith('//')
-    ? './index.html#' + path
+    ? './#' + path
     : route;
 }
 
