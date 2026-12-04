@@ -1,115 +1,88 @@
-﻿THẦY NOTE LẠI CHO EM
+THẦY NOTE LẠI CHO EM
 
-Thầy đã xem qua FreshCart. Bài của em đi theo hướng cửa hàng thực phẩm có
-khách hàng, quản trị, giỏ, đơn hàng và chọn khung giờ giao. Hướng này phù hợp,
-nhưng nhiều phần hơn yêu cầu web basic nên em cần nắm chắc luồng chính trước.
-Buổi này tập trung sản phẩm -> chi tiết -> giỏ, chưa cần thêm chức năng quản trị
-hay chatbot mới.
+Thầy đã xem tiếp FreshCart. Hướng cửa hàng thực phẩm có khách hàng, quản trị,
+giỏ, đơn hàng và khung giờ giao là phù hợp. Bài đã nhiều phần hơn web basic,
+nên thầy giữ cấu trúc và chỉnh luồng chính cho rõ hơn, không thêm quản trị
+hay chatbot mới trong phần này.
 
-ĐIỂM EM CẦN PHÂN BIỆT
+EM CẦN PHÂN BIỆT HAI NGUỒN DỮ LIỆU
 
-api('/api/products') trong js/api.js hiện là hàm JavaScript đọc localStorage,
-không phải request HTTP tới backend. Các thao tác tài khoản, stock và đơn hàng
-ở đó cũng là mô phỏng trên trình duyệt.
+- DummyJSON là API internet thật để lấy thực phẩm.
+- api('/api/...') trong js/api.js chủ yếu là hàm mô phỏng localStorage,
+  không phải backend nhận đơn hay quản lý tài khoản thật.
+- ID cửa hàng khác source_id. Ví dụ ID 700 có source_id dummyjson:16 thì
+  phải gọi /products/16 để xem nguồn, không gọi /products/700.
+- Giá tính bằng cent. Giỏ/đơn dùng giá và stock cửa hàng đang quản lý.
+- Không ghi đè stock bằng nguồn sau mỗi đơn, vì sẽ mất số lượng đã trừ.
 
-DummyJSON mới là API internet dùng để lấy dữ liệu thực phẩm. Project đã có
-fetchCatalog/fetchProduct để nhập nguồn vào danh mục, nhưng trang chi tiết
-trước đó chỉ đọc state.products đã nạp từ danh mục local.
+CÁC FILE THẦY ĐÃ XEM VÀ CHỈNH
 
-Thầy giữ hướng này vì có lý do: em có quản trị giá/stock và lưu đơn demo.
-Nếu mỗi lần mở trang lại ghi đè stock bằng API thì số lượng đã trừ khi đặt
-hàng có thể bị mất. Cần tách rõ dữ liệu nguồn và dữ liệu cửa hàng đang quản lý.
+js/config.js, js/catalog.js
+- Giữ DummyJSON groceries và bước chuẩn hóa nguồn đang có.
+- Giữ kiểm tra HTTP, JSON và danh mục thực phẩm trước khi render.
 
-NHỮNG CHỖ THẦY ĐÃ XEM VÀ CHỈNH
+js/api.js
+- Thêm syncSourceCatalog: gọi API nguồn khi mở web, ghép theo source_id.
+- Sản phẩm mới được thêm với ID nội bộ mới; sản phẩm đã có cập nhật thông tin
+  nguồn, ảnh/mô tả, giữ tên/giá/stock và trạng thái quản trị nội bộ.
+- Đọc store sau khi request nguồn hoàn tất để dùng dữ liệu local mới nhất.
+- Storage hỏng hoặc sai cấu trúc được báo rõ, không tự xóa đơn/kho của em.
+- Email đăng nhập/đăng ký được so sánh không phân biệt hoa thường.
+- Tên tối thiểu 2 ký tự, mật khẩu tối thiểu 8 ký tự và không chỉ gồm dấu cách.
+- Giữ cách hash/recovery đang có, không rút gọn thành lưu mật khẩu rõ.
+- Điện thoại nhận dạng 10 số bắt đầu bằng 0 hoặc +84 kèm 9 số.
+- Địa chỉ cần từ 10 ký tự, tên/địa chỉ không nhận toàn dấu cách.
+- Đặt đơn kiểm tra đủ các dòng và tổng tiền rồi mới trừ stock.
+- Nếu tổng tiền thay đổi so với giao diện thì báo xem lại, chưa tạo đơn.
+- Đơn và stock được lưu chung, lỗi lưu thì chưa báo đặt thành công.
+- Giữ token chống tạo đơn trùng, hủy đơn hoàn stock và khung giờ như bài đang có.
 
-js/config.js
-- Thêm GROCERY_API để URL và danh mục nguồn ở cùng một chỗ.
+js/app.js, index.html, pages/*.html
+- Lúc khởi tạo gọi đồng bộ nguồn rồi mới render danh mục.
+- Có dòng báo nguồn đang tải/đã tải/lỗi và nút Retry source.
+- Nguồn mất mạng vẫn mở được danh mục demo đã lưu, không giả vờ tải API thành công.
+- Khi đăng ký kiểm tra xác nhận mật khẩu trước khi gọi hàm tài khoản.
+- Checkout gửi kèm tổng đang hiển thị để đối chiếu trước khi lưu đơn.
+- Sửa thông báo xác nhận cho rõ đây là đơn demo trong trình duyệt.
 
-js/catalog.js
-- Dùng cấu hình chung cho fetchCatalog và fetchProduct.
-- Giữ kiểm tra HTTP/JSON, chuẩn hóa danh mục và giá sang cent như bài đang có.
+js/common.js
+- Thêm ô xác nhận mật khẩu khi đăng ký, báo lỗi ngay trong form.
+- Ghi rõ tài khoản thực hành, chỉ dùng mật khẩu demo.
+
+js/cart-store.js
+- Không im lặng báo đã lưu nếu trình duyệt chặn localStorage.
+- Tăng/giảm không hợp lệ hoặc lỗi ghi thì không báo thêm giỏ thành công.
+- Giữ giới hạn tồn kho và tối đa 99 của bài.
+
+js/pages/checkout.js
+- Giữ form người nhận và khung giờ giao.
+- Ghi rõ đơn/thanh toán/giao hàng đều là mô phỏng, không thu tiền thật.
+- Phí giao vẫn 3.99 USD, miễn khi tạm tính từ 35 USD, thống nhất với giỏ.
 
 js/pages/product-detail.js
-- Thêm loadProductSource: từ ID cửa hàng tìm source_id rồi fetch nguồn.
-- Ví dụ ID cửa hàng là 700 nhưng source_id là dummyjson:16 thì gọi
-  /products/16, không được lấy 700 đi gọi nguồn.
-- Thêm khung thông tin nguồn ở chi tiết: ảnh, tên, mô tả, giá và stock API.
-- Ghi rõ phần nguồn là dữ liệu tham khảo; giá/stock cửa hàng phía trên vẫn
-  dùng cho giỏ và đơn demo.
-- Sản phẩm tự tạo không có source_id vẫn mở được. Nguồn lỗi có báo và nút thử lại.
-- Chữ bên ngoài được escape theo cách renderHTML/escapeHTML hiện có của em.
-
-js/app.js
-- Nhánh trang chi tiết chờ loadProductSource rồi mới render.
-- Giữ routeVersion để kết quả đang chờ không ghi lên trang khác khi em chuyển trang.
+- Giữ cách tìm source_id và fetch thông tin nguồn riêng ở chi tiết.
+- Nguồn lỗi có thử lại, sản phẩm tự tạo không có nguồn vẫn xem được.
+- Không thay giá/stock nội bộ bằng giá/stock tham khảo của nguồn.
 
 assets/css/storefront.css
-- Thêm khung thông tin nguồn gọn, ảnh contain và xuống một cột trên điện thoại.
+- Thêm vùng trạng thái nguồn gọn, xuống dòng trên màn hình nhỏ.
 
-tests/source-product.cjs
-- Kiểm tra ánh xạ hai loại ID, giữ giá/stock nội bộ, mất mạng, sai ID nguồn
-  và sản phẩm tự tạo. Chạy bằng node tests/source-product.cjs.
+HUONG_DAN_BAT_DAU.txt
+- Cập nhật thứ tự đọc theo luồng nguồn API -> cửa hàng -> giỏ -> đơn demo.
 
-CẤU TRÚC HIỆN TẠI CÓ THỂ GIỮ
+BUỔI SAU EM TỰ LÀM
 
-- pages/: các trang HTML của cửa hàng/quản trị.
-- js/pages/: hàm render cho từng trang.
-- js/components/: card và chatbox.
-- js/config.js: cấu hình/state.
-- js/catalog.js: gọi API internet và chuẩn hóa nguồn.
-- js/api.js: xử lý kho localStorage cho bài demo.
-- js/app.js: route và các sự kiện chính.
-- js/cart-store.js: giỏ và kiểm tra số lượng.
-- assets/: CSS, ảnh và thư viện dùng trong giao diện.
-- server.js, lib/chat.js: server phục vụ trang và chat nếu cấu hình riêng.
+[ ] Chạy npm start, mở http://127.0.0.1:5050 và chỉ ra request groceries trong Network.
+[ ] Chỉ ra nơi fetch HTTP thật và nơi api('/api/...') xử lý dữ liệu local.
+[ ] Chọn sản phẩm, xem ID cửa hàng/source_id, thêm giỏ rồi đặt đơn demo.
+[ ] Thử tên ngắn, điện thoại thiếu số, địa chỉ quá ngắn, xác nhận mật khẩu sai.
+[ ] Thử giỏ trống, vượt stock và slot đã đầy: không tạo đơn, không xóa giỏ.
+[ ] Đặt đơn rồi tải lại: số lượng đã trừ không được tăng lại theo API nguồn.
+[ ] Hủy đơn đang Placed, kiểm tra stock được hoàn và khung giờ còn chỗ.
+[ ] Thử mất mạng rồi Retry source, giải thích vì sao dữ liệu local vẫn xem được.
+[ ] Rà giao diện điện thoại và tự vẽ sơ đồ những file chạy trong một luồng mua.
 
-Không cần đổi thư mục chỉ để giống bài khác. Quan trọng là em chỉ ra được
-mỗi phần làm gì. Các page renderer đang trả HTML đã escape; không cần đổi
-sang một kiểu render khác khi chưa có vấn đề cụ thể.
-
-BUỔI TIẾP THEO — ĐI HẾT MỘT LUỒNG MUA HÀNG
-
-Trong một buổi, em cần hoàn thành:
-
-1. Tự giải thích dữ liệu sản phẩm đi qua những đâu.
-- Chạy bằng npm start, mở http://127.0.0.1:5050.
-- Mở một sản phẩm có nguồn và chỉ ra request DummyJSON trong Network.
-- Chỉ ra ID nội bộ, source_id, giá cent và stock cửa hàng.
-- Giải thích vì sao api('/api/products') không hiện như request backend.
-
-2. Tự kiểm tra giỏ và checkout đang có.
-- Thêm cùng sản phẩm hai lần: gộp đúng số lượng, không vượt stock.
-- Chuyển trang hoặc refresh: giỏ còn đúng dữ liệu.
-- Sản phẩm hết hàng/giỏ trống không đặt được.
-- Form sai không tạo đơn, không xóa giỏ.
-- Phí giao $3.99, miễn khi tạm tính từ $35, phải khớp giữa giỏ và checkout.
-- Đặt đơn demo hợp lệ mới cập nhật giỏ/stock/khung giờ.
-
-3. Tự xử lý một lỗi tìm được và ghi lại cách kiểm tra.
-- Chọn lỗi cụ thể từ luồng trên, tránh thêm tính năng mới khi luồng chính chưa chắc.
-- Thử mất mạng lúc xem nguồn: danh mục local vẫn còn, khung nguồn báo lỗi.
-- Khi sửa nhớ kiểm tra lại đơn cũ và thao tác hủy đơn.
-
-Output cuối buổi: em chạy và trình bày được sản phẩm -> chi tiết -> giỏ ->
-checkout -> đơn demo, đồng thời phân biệt được API internet và mô phỏng local.
-
-SAU BUỔI NÀY, EM LÀM TIẾP
-
-[ ] Tự viết sơ đồ luồng một trang, giải thích các file thật sự được nạp từ HTML.
-[ ] Kiểm tra dữ liệu localStorage hỏng; báo dễ hiểu, không tự xóa đơn đang có.
-[ ] Rà các bài test cũ: một số còn dùng ảnh/danh mục của phiên bản trước,
-     cần cập nhật theo hành vi hiện tại trước khi dùng để kết luận bài chạy đúng.
-[ ] Nếu tiêu chí yêu cầu danh sách luôn fetch API khi mở trang, thêm bước đồng bộ
-     nguồn có chủ đích, giữ ID cửa hàng và không ghi đè stock đã quản lý bằng đơn.
-[ ] Rà UI điện thoại, menu, giỏ và form bằng trình duyệt.
-[ ] Chatbot là phần mở rộng. Bài chính phải chạy được khi không có key Groq.
-
-LƯU Ý CHO BÀI NÀY
-
-- Tài khoản/quyền admin/đơn hiện nằm trên trình duyệt, chỉ dùng dữ liệu demo.
-- Giá trị trong localStorage có thể sửa được; đây chưa phải backend bán hàng thật.
-- Không đưa key Groq vào JS frontend hoặc ghi key vào note.
-- Không cần Live Server cho tất cả trường hợp: npm start mới phục vụ phần chat
-  qua Node. Đổi cổng/địa chỉ có thể tạo một vùng storage khác.
-- DummyJSON là dữ liệu mẫu, không phải tồn kho và giá thực phẩm thực tế.
-
+Hướng này có thể giữ để phát triển tiếp, nhưng em cần giải thích được phần
+mô phỏng. Tài khoản/quyền admin/đơn vẫn nằm trên trình duyệt, chưa phải hệ thống
+bán hàng thật. Chatbot là phần mở rộng, bài chính phải chạy khi không có key Groq.
+Không đưa key vào frontend hoặc note. Dùng thông tin thực hành khi điền form.

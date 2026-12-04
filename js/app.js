@@ -139,8 +139,8 @@ document.addEventListener('click', async (event) => {
   if (action === 'save-product') toggleSaved(id);
   else if (action === 'contact') $('#contact-button').click();
   else if (action === 'add' || action === 'increment') {
-    changeQuantity(id, 1);
-    if (action === 'add') toast('A fresh pick added to your basket.');
+    const changed = changeQuantity(id, 1);
+    if (changed && action === 'add') toast('A fresh pick added to your basket.');
   } else if (action === 'decrement') changeQuantity(id, -1);
   else if (action === 'remove') {
     delete state.cart[id];
@@ -274,6 +274,8 @@ document.addEventListener('submit', async (event) => {
     await submitForm(
       form,
       async () => {
+        const values = formObject(form);
+        if (form.dataset.register === 'true' && values.password !== values.confirm_password) throw new HttpError('Passwords do not match.');
         const result = await api(
           form.dataset.register === 'true' ? '/api/auth/register' : '/api/auth/login',
           'POST',
@@ -302,6 +304,7 @@ document.addEventListener('submit', async (event) => {
           ...details,
           slot_id: Number(details.slot_id),
           checkout_token: form.dataset.token,
+          expected_total_cents: cartSubtotal() + deliveryFee(),
           items: cartLines().map((l) => ({
             product_id: l.product.id,
             quantity: l.quantity,
@@ -507,6 +510,7 @@ $('.skip-link').href = location.pathname + location.search + '#main';
     return;
   }
   try {
+    await refreshCatalogSource(false);
     const [session, products] = await Promise.all([api('/api/session'), api('/api/products')]);
     state.user = session.user;
     state.categories = session.categories;
@@ -528,8 +532,8 @@ function showPageNotice(notice) {
   if (notice.recoveryCode) showRecoveryCode(notice.recoveryCode);
   else if (notice.orderId) {
     openModal(
-      'Your groceries are in good hands.',
-      renderHTML(`<div class="success-box"><div class="success-icon">{{0}}</div><h2>Thanks for shopping fresh.</h2><p>Order #FC{{1}} is confirmed.<br>Follow your delivery from the My orders page.</p><button class="primary-button" data-action="close-modal">View my order {{2}}</button></div>`,
+      'Demo order saved.',
+      renderHTML(`<div class="success-box"><div class="success-icon">{{0}}</div><h2>Your demo order is ready.</h2><p>Order #FC{{1}} is saved in this browser.<br>No payment or real delivery is processed. View details in My orders.</p><button class="primary-button" data-action="close-modal">View my order {{2}}</button></div>`,
         icon('check'),
         String(notice.orderId).padStart(4, '0'),
         icon('arrow-right'),
@@ -538,3 +542,21 @@ function showPageNotice(notice) {
     );
   } else if (notice.message) toast(notice.message);
 }
+
+// API nguồn có thể lỗi; hiển thị rõ và cho thử lại, không xóa dữ liệu local.
+async function refreshCatalogSource(render = true) {
+  const status = document.getElementById('catalog-status');
+  const retry = document.getElementById('catalog-retry');
+  if (retry.disabled) return;
+  retry.disabled = true; retry.hidden = true;
+  status.textContent = 'Loading groceries from DummyJSON…';
+  try {
+    const result = await api('/api/catalog-sync', 'POST');
+    status.textContent = 'Source refreshed: ' + result.count + ' groceries. Store prices and stock are managed locally for this demo.';
+    if (render) { await reloadProducts(); await renderRoute(false); }
+  } catch (error) {
+    status.textContent = 'Could not refresh the source. Showing the saved demo catalog. ' + error.message;
+    retry.hidden = false;
+  } finally { retry.disabled = false; }
+}
+document.getElementById('catalog-retry').addEventListener('click', () => refreshCatalogSource());

@@ -1,22 +1,51 @@
-﻿HƯỚNG DẪN ĐỌC LUỒNG CHI TIẾT FRESHCART
+HƯỚNG DẪN ĐỌC LUỒNG FRESHCART
 
-1. index.html hoặc pages/product.html nạp các script chung.
-2. config.js chuẩn bị state và cấu hình GROCERY_API.
-3. app.js khởi tạo phiên và danh mục bằng hàm api() trong api.js.
-4. api.js đọc kho demo localStorage, không phải server HTTP.
-5. routes.js đọc trang/ID, app.js chọn nhánh /product/ID.
-6. loadProductSource(ID) tìm sản phẩm trong state.products.
-7. Lấy source_id dummyjson:N -> fetchProduct(N) trong catalog.js.
-8. requestProductData gọi fetch HTTP thật, kiểm tra HTTP/JSON.
-9. normalizeProduct chuẩn hóa tên, ảnh, giá cent, stock và category.
-10. productPage render sản phẩm cửa hàng cùng khung thông tin nguồn.
-11. Nếu chuyển trang trong lúc chờ, routeVersion chặn kết quả cũ.
-12. Thêm giỏ vẫn dùng ID/giá/stock cửa hàng, không dùng stock API để ghi đè.
+CÁCH CHẠY
 
-Đọc theo thứ tự: config -> catalog -> pages/product-detail -> app -> cart-store.
-Các hàm render trả HTML string qua renderHTML; nội dung dữ liệu phải escapeHTML.
+Dùng Node 24 trở lên, mở terminal tại checkpoint-1, chạy npm start.
+Mở http://127.0.0.1:5050. Không cần cấu hình chatbot để dùng giỏ và đơn demo.
+Giữ cùng địa chỉ/cổng để đọc đúng vùng localStorage đã lưu.
 
-Dùng npm start và mở http://127.0.0.1:5050. Node yêu cầu phiên bản 24 trở lên.
-Chạy kiểm tra phần nguồn: node tests/source-product.cjs.
+THỨ TỰ ĐỌC
 
-Đọc NOTE_REVIEW_CUA_THAY.txt để xem yêu cầu buổi tiếp theo.
+1. index.html và pages/*.html nạp script chung theo thứ tự.
+2. js/config.js chuẩn bị state, nguồn groceries, phí giao và ngưỡng miễn phí.
+3. js/catalog.js: fetchCatalog -> requestProductData -> response.ok -> JSON
+   -> normalizeProduct. Đây là fetch HTTP thật từ DummyJSON.
+4. js/api.js: syncSourceCatalog ghép dữ liệu theo source_id vào kho local.
+   Sản phẩm có sẵn giữ giá/stock nội bộ; nguồn có trường tham khảo riêng.
+5. js/app.js: refreshCatalogSource -> lấy phiên/danh mục -> renderRoute.
+   Nguồn lỗi hiển thị cảnh báo và Retry source, danh mục local vẫn có thể dùng.
+6. js/routes.js: xác định page/ID; app.js chọn renderer trong js/pages/.
+7. js/components/product-card.js: dựng card và link chi tiết.
+8. js/pages/product-detail.js: từ ID nội bộ tìm source_id -> fetchProduct nguồn.
+   Ví dụ 700 -> dummyjson:16 -> GET https://dummyjson.com/products/16.
+9. js/cart-store.js: thay số lượng, giới hạn stock/99, lưu giỏ và tính tiền cent.
+10. js/pages/checkout.js: form người nhận, slot và tóm tắt giỏ.
+11. js/app.js submit checkout: gửi dữ liệu + tổng đang thấy + token tới api().
+12. js/api.js placeLocalOrder: kiểm tra người nhận/slot/sản phẩm/stock/tổng
+    -> trừ kho -> thêm đơn -> lưu chung store. Đây vẫn là mô phỏng local.
+13. Lưu đơn thành công mới dọn giỏ, đi pages/orders.html và hiện xác nhận demo.
+14. js/pages/orders.js hiển thị đơn, sửa thông tin/hủy theo trạng thái cho phép.
+
+DÙNG F12 ĐỂ LẦN CODE
+
+Network -> Fetch/XHR -> request category/groceries và products/ID.
+Application -> Local Storage -> freshcart-store-v1 và freshcart-cart.
+Ctrl+Shift+F tìm fetchCatalog, syncSourceCatalog, loadProductSource,
+changeQuantity, placeLocalOrder hoặc checkout-form để lần đúng vị trí.
+
+GIỮ CÁCH RENDER CỦA BÀI
+
+Các renderer trả HTML qua renderHTML; chữ từ dữ liệu cần escapeHTML.
+Không cần đổi toàn bộ sang DOM API chỉ để giống project khác.
+Tên hàm api() không đồng nghĩa với backend: xem bên trong có fetch hay localStorage.
+Tiền lưu bằng cent; 399 là 3.99 USD, 3500 là ngưỡng 35 USD miễn giao.
+
+BÀI TẬP
+
+Tự chạy sản phẩm -> chi tiết -> giỏ -> checkout -> đơn -> hủy đơn.
+Thử form sai, mất mạng nguồn, storage lỗi và xem dữ liệu có bị mất không.
+Sau khi đặt rồi tải lại, stock nội bộ phải giữ đúng, không bị nguồn ghi đè.
+Tự vẽ một sơ đồ luồng và giải thích ID nội bộ khác ID nguồn ở đâu.
+Đọc NOTE_REVIEW_CUA_THAY.txt để xem các phần thầy đã chỉnh.

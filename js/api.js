@@ -5,7 +5,14 @@ const categories = Object.keys(categoryEmoji);
 function readStore() {
   const saved = localStorage.getItem(storeKey);
   if (saved) {
-    const store = JSON.parse(saved);
+    let store;
+    try { store = JSON.parse(saved); }
+    catch { throw new HttpError('Saved store data is damaged. Your data has been kept; restore a valid backup before continuing.'); }
+    if (!store || typeof store !== 'object' || !['products', 'users', 'orders', 'slots'].every(key => Array.isArray(store[key])) ||
+        store.users.some(row => !row || !Number.isSafeInteger(row.id) || typeof row.email !== 'string' || typeof row.name !== 'string') ||
+        store.products.some(row => !row || !Number.isSafeInteger(row.id) || typeof row.name !== 'string' || !Number.isInteger(row.price_cents) || row.price_cents < 0 || !Number.isInteger(row.stock) || row.stock < 0)) {
+      throw new HttpError('Saved store data has an invalid structure. Your data has been kept; restore a valid backup.');
+    }
     if (store.catalogVersion !== 2) {
       // Retain archived rows so existing orders can still return stock on cancellation.
       for (const product of store.products) {
@@ -83,6 +90,7 @@ const publicUser = (user) =>
   user ? { id: user.id, name: user.name, email: user.email, role: user.role } : null;
 
 async function localRequest(path, method, data) {
+  if (path === '/api/catalog-sync' && method === 'POST') return syncSourceCatalog();
   const store = readStore();
   const user = store.users.find((account) => account.id === store.userId);
   function save(result) {
@@ -112,7 +120,7 @@ async function localRequest(path, method, data) {
   }
   if (path === '/api/auth/recovery-code') {
     requireUser();
-    if (!(await matchesPassword(user, text(data, 'password', 128)))) {
+    if (!(await matchesPassword(user, accountPassword(data)))) {
       throw new HttpError('Your current password is incorrect.', 401);
     }
     const code = crypto.randomUUID();
@@ -122,14 +130,15 @@ async function localRequest(path, method, data) {
   }
   if (path.startsWith('/api/auth/')) {
     const email = text(data, 'email', 254).toLowerCase();
-    const password = text(data, 'password', 128);
-    let account = store.users.find((row) => row.email === email);
+    const password = accountPassword(data);
+    let account = store.users.find((row) => row.email.trim().toLowerCase() === email);
     let recoveryCode;
     if (path === '/api/auth/register') {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError('Enter a valid email.');
       if (account) throw new HttpError('That email already has a local account.', 409);
       account = { id: nextId(store.users), name: text(data, 'name', 80), email, role: 'customer' };
       store.users.push(account);
+      if (account.name.length < 2) throw new HttpError('Name must contain at least 2 characters.');
       recoveryCode = await setCredentials(account, password);
     } else if (path === '/api/auth/recover') {
       const code = text(data, 'code', 128);
@@ -286,7 +295,7 @@ async function matchesPassword(account, password) {
 }
 
 async function setCredentials(account, password) {
-  if (password.length < 8) throw new HttpError('Choose a password with at least 8 characters.');
+  if (password.trim().length < 8) throw new HttpError('Choose a password with at least 8 characters.');
   const code = crypto.randomUUID();
   account.salt = crypto.randomUUID();
   account.password = await credentialHash(password, account.salt);
@@ -296,8 +305,12 @@ async function setCredentials(account, password) {
 
 function deliveryDetails(data) {
   const phone = text(data, 'phone', 30);
-  if (!/^[+\d\s().-]{7,30}$/.test(phone)) throw new HttpError('Please enter a valid phone number.');
-  return { name: text(data, 'name', 80), address: text(data, 'address', 500), phone };
+  const digits = phone.replace(/[\s().-]/g, '');
+  if (!/^(?:0[0-9]{9}|\+84[0-9]{9})$/.test(digits)) throw new HttpError('Enter a 10-digit Vietnam phone number or +84 followed by 9 digits.');
+  const name = text(data, 'name', 80), address = text(data, 'address', 500);
+  if (name.length < 2) throw new HttpError('Name must contain at least 2 characters.');
+  if (address.length < 10) throw new HttpError('Address must contain at least 10 characters.');
+  return { name, address, phone: digits };
 }
 
 function placeLocalOrder(store, user, data) {
@@ -326,12 +339,17 @@ function placeLocalOrder(store, user, data) {
     const product = store.products.find((row) => row.id === product_id && row.active);
     if (!product || product.stock < quantity)
       throw new HttpError('An item is out of stock. Update your basket.', 409);
-    product.stock -= quantity;
+    // Chưa trừ kho: đợi kiểm tra đủ mọi dòng và tổng tiền.
     const { name, unit, image, price_cents } = product;
     return { product_id, quantity, name, unit, image, price_cents };
   });
   const subtotal_cents = items.reduce((sum, item) => sum + item.price_cents * item.quantity, 0);
   const delivery_cents = subtotal_cents >= FREE_DELIVERY_CENTS ? 0 : DELIVERY_FEE_CENTS;
+  if (data.expected_total_cents !== undefined && data.expected_total_cents !== subtotal_cents + delivery_cents) {
+    throw new HttpError('The total has changed. Review the updated basket before confirming again.', 409);
+  }
+  // Tất cả kiểm tra đã qua; đơn và stock được ghi cùng một object storage.
+  for (const item of items) store.products.find(product => product.id === item.product_id).stock -= item.quantity;
   const id = nextId(store.orders);
   store.orders.push({
     id,
@@ -424,4 +442,32 @@ async function requestChat({ message, history }) {
     text: result.text,
     products: result.product_ids.map((id) => byId.get(id)).filter(Boolean),
   };
+}
+
+// Không trim mật khẩu: ký tự người dùng nhập phải được so sánh nguyên vẹn.
+function accountPassword(data) {
+  if (typeof data.password !== 'string' || !data.password.trim() || data.password.length > 128) {
+    throw new HttpError('Enter a password up to 128 characters.');
+  }
+  return data.password;
+}
+async function syncSourceCatalog() {
+  const sourceProducts = await fetchCatalog();
+  // Đọc store sau khi fetch xong để không ghi đè đơn vừa đặt trong lúc chờ mạng.
+  const store = readStore();
+  for (const source of sourceProducts) {
+    const existing = store.products.find(product => product.source_id === source.source_id);
+    if (existing) {
+      // Giữ tên/giá/stock nội bộ và trạng thái quản trị; chỉ cập nhật dữ liệu nguồn.
+      existing.source_price_cents = source.price_cents;
+      existing.source_currency = 'USD';
+      existing.source_name = source.name;
+      existing.source_stock = source.stock;
+      existing.image = source.image;
+      existing.description = source.description;
+    } else store.products.push({ ...source, id: nextId(store.products), active: true, old_price_cents: 0,
+      source_price_cents: source.price_cents, source_currency: 'USD' });
+  }
+  localStorage.setItem(storeKey, JSON.stringify(store));
+  return { count: sourceProducts.length };
 }
