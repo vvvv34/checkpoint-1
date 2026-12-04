@@ -16,12 +16,17 @@ function deliveryFee() {
 function saveCart() {
   try {
     localStorage.setItem('freshcart-cart', JSON.stringify(state.cart));
-  } catch {}
+  } catch {
+    toast("Could not save the basket. Allow browser storage and try again.");
+    return false;
+  }
   updateHeader();
+  return true;
 }
 function changeQuantity(id, delta) {
   const p = state.products.find((p) => p.id === Number(id));
-  if (!p) return;
+  if (!p || !Number.isInteger(delta)) return false;
+  const previousCart = { ...state.cart };
   const next = (state.cart[id] || 0) + delta;
   if (next > Math.min(p.stock, 99))
     return toast('That’s all the available stock for this product.');
@@ -30,7 +35,7 @@ function changeQuantity(id, delta) {
   const active = document.activeElement;
   const action = active?.dataset?.action;
   const parent = active?.closest('[data-add]');
-  saveCart();
+  if (!saveCart()) { state.cart = previousCart; updateHeader(); return false; }
   refreshAddControls();
   if (state.modalMode === 'cart') renderCart();
   if (state.modalMode === 'cart') {
@@ -47,6 +52,7 @@ function changeQuantity(id, delta) {
     });
   }
   if (['/cart', '/checkout'].includes(currentRoute().path)) renderRoute(false);
+  return true;
 }
 function reconcileCart() {
   const changes = [];

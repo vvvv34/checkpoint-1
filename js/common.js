@@ -80,14 +80,15 @@ function authDialog(register = false) {
     register ? 'minlength="8"' : '',
     register ? 'At least 8 characters' : 'Your password',
   );
+  const confirmation = register ? '<label class="form-field">Confirm password<input type="password" name="confirm_password" autocomplete="new-password" required minlength="8" maxlength="128"></label>' : '';
   openModal(
     register ? 'Create your account' : 'Welcome back. ',
     renderHTML(`<form id="auth-form" class="form-stack" data-register="{{0}}"><p class="form-help">{{1}}</p>{{2}}<p class="form-error" role="alert"></p><button class="primary-button" type="submit">{{3}} {{4}}</button><p class="form-switch">{{5}} <button type="button" data-action="auth-switch" data-register="{{6}}">{{7}}</button></p></form>{{8}}`,
       register,
       register
-        ? 'Enter your name, email address, and a password.'
+        ? 'Local demo account. Use a practice password, not a real password.'
         : 'Sign in to checkout and keep track of your groceries.',
-      fields,
+      fields + confirmation,
       register ? 'Create account' : 'Sign in',
       icon('arrow-right'),
       register ? 'Already have an account?' : 'New around here?',
