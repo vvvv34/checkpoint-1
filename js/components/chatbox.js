@@ -1,5 +1,7 @@
+// Runs the grocery chat panel and suggests live catalog items when the chat server is unavailable.
 function recommendGroceries(message, products) {
   const text = message.toLowerCase();
+  // Read a shopper’s budget in dollars and convert it to cents for comparison.
   const budgetMatch =
     text.match(
       /(?:under|below|budget(?:\s+of)?|less than|up to|max)\s*\$?\s*(\d+(?:\.\d{1,2})?)/,
@@ -74,6 +76,7 @@ function recommendGroceries(message, products) {
   if (theme || words.length) candidates = candidates.filter((item) => item.score > 0);
   candidates.sort((a, b) => b.score - a.score || a.product.price_cents - b.product.price_cents);
   let remaining = budget;
+  // Choose a short list from the scored results without spending more than the budget.
   const picks = [];
   for (const { product } of candidates)
     if (picks.length < 3 && product.price_cents <= remaining) {
@@ -140,6 +143,7 @@ function recommendGroceries(message, products) {
     let lastTopic = '';
     let busy = false;
     const history = [];
+    // Track a pending message so the form cannot send two requests at once.
     async function send(message) {
       if (busy) return;
       const text = message.trim();
@@ -179,6 +183,7 @@ function recommendGroceries(message, products) {
         };
       } catch (error) {
         needsChatServer = error.code === 'CHAT_SERVER_REQUIRED';
+        // Use the same in-memory grocery catalog for suggestions if the chat request fails.
         reply = recommendGroceries(query, state.products);
         reply.text =
           (error.message || 'AI chat is unavailable.') +

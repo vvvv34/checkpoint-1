@@ -1,3 +1,4 @@
+// Maps storefront routes to HTML files and carries short-lived notices between pages.
 const pageFiles = {
   '/': 'index.html',
   '/shop': 'products.html',
@@ -14,6 +15,7 @@ const pageFiles = {
   '/admin/import': 'admin-import.html',
 };
 
+// Build product links with the source product ID as a query parameter.
 function pageHref(route) {
   const [path, query = ''] = route.replace(/^#/, '').split('?');
   const product = path.match(/^\/product\/(\d+)$/);
@@ -24,6 +26,7 @@ function pageHref(route) {
     : route;
 }
 
+// Read an explicit hash route first, then infer the route from the HTML filename.
 function currentRoute() {
   if (location.hash.startsWith('#/')) {
     const [path, query] = location.hash.slice(1).split('?');
@@ -45,11 +48,13 @@ function navigate(route, notice) {
     void renderRoute().then(() => showPageNotice(notice));
     return;
   }
+  // Store the notice for the destination page before loading its HTML file.
   if (notice)
     sessionStorage.setItem('freshcart-page-notice', JSON.stringify({ url: url.href, notice }));
   location.assign(url.href);
 }
 
+// Remove the notice after reading it so it only appears once.
 function takePageNotice() {
   const saved = sessionStorage.getItem('freshcart-page-notice');
   if (!saved) return;

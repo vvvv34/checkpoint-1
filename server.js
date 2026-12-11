@@ -1,3 +1,4 @@
+// Serves the storefront files and handles requests to the optional chat endpoint.
 import http from 'node:http';
 import { serveChat } from './lib/chat.js';
 import { createReadStream, existsSync } from 'node:fs';
@@ -6,6 +7,7 @@ import { resolve, dirname, sep, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
+// Send the content type that browsers expect for each supported file extension.
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -25,6 +27,7 @@ class HttpError extends Error {
   }
 }
 
+// Resolve public files inside the project and reject requests outside the allowed paths.
 async function staticFile(req, res, path) {
   if (!['GET', 'HEAD'].includes(req.method)) throw new HttpError('Method not allowed.', 405);
   let filename;
@@ -53,16 +56,19 @@ async function staticFile(req, res, path) {
     'Content-Length': info.size,
     'Cache-Control': 'no-cache',
   });
+  // Return headers only for HEAD and stream the file for GET.
   if (req.method === 'HEAD') return res.end();
   const stream = createReadStream(filename);
   stream.on('error', () => res.destroy());
   stream.pipe(res);
 }
 
+// Load optional server settings such as the Groq key from the local .env file.
 const envFile = resolve(ROOT, '.env');
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const port = Number(process.env.PORT || 5050);
+// Route chat requests to the chat handler and serve other paths as static files.
 http
   .createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');

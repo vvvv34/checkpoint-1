@@ -1,3 +1,5 @@
+/* Defines base storefront colors, layout, and component styles. */
+/* Share palette, spacing, and shape values across the storefront. */
 :root {
   --purple: #63428c;
   --purple-dark: #493069;
@@ -667,6 +669,7 @@ small {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 16px;
 }
+/* Keep product images and card content aligned in the grocery grid. */
 .product-card {
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -1392,6 +1395,7 @@ dialog::backdrop {
   opacity: 1;
   transform: translate(-50%, 0);
 }
+/* Place delivery fields beside the order summary when space allows. */
 .checkout-layout {
   display: grid;
   grid-template-columns: 1fr 380px;
@@ -1576,6 +1580,7 @@ dialog::backdrop {
   color: var(--muted);
   margin: 0 0 22px;
 }
+/* Place the admin sidebar beside the selected management view. */
 .admin-layout {
   display: grid;
   grid-template-columns: 210px 1fr;
@@ -1685,6 +1690,7 @@ dialog::backdrop {
   border: 1px solid var(--line);
   border-radius: 9px;
 }
+/* Use consistent spacing for admin product and order tables. */
 .data-table {
   width: 100%;
   border-collapse: collapse;
@@ -1993,6 +1999,7 @@ dialog::backdrop {
     grid-template-columns: 1fr;
   }
 }
+/* Adapt storefront layouts and navigation for smaller screens. */
 @media (max-width: 800px) {
   .announcement-inner {
     justify-content: center;
@@ -2758,6 +2765,7 @@ dialog::backdrop {
     font-size: 21px;
   }
 }
+/* Reduce motion when the operating system requests it. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *:before,

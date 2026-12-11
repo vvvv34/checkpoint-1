@@ -1,4 +1,5 @@
-// pages/orders.js — FreshCart
+// Displays order receipts and the available customer or admin actions for each order.
+// Render the saved receipt details and choose actions based on role and status.
 function orderCard(order, admin = false) {
   const statusIndex = orderStatuses.indexOf(order.status);
   return renderHTML(`<article class="order-card"><div class="order-heading"><div><h2>Order #FC{{0}}</h2><p>Placed {{1}} · {{2}} items</p></div><span class="status-pill {{3}}">{{4}}</span></div><div class="order-progress">{{5}}</div><div class="order-details"><div><strong>{{6}} {{7}} · {{8}}</strong>Delivery window · Vietnam time</div><div><strong>{{9}} · {{10}}</strong>{{11}}{{12}}</div></div><div class="order-items">{{13}}</div><details class="order-receipt"><summary>View price breakdown</summary>{{14}}<div class="summary-line"><span>Subtotal</span><strong>{{15}}</strong></div><div class="summary-line"><span>Delivery</span><strong>{{16}}</strong></div></details><div class="order-bottom"><span>{{17}}</span><strong>{{18}}</strong>{{19}}{{20}}</div></article>`,
@@ -56,6 +57,29 @@ function orderCard(order, admin = false) {
       : '',
   );
 }
+// Order history is available after sign-in.
+async function loadOrdersPage() {
+  if (state.user) {
+    const data = await api('/api/orders');
+    return ordersPage(data.orders);
+  }
+
+  return renderHTML(`
+    <div class="shell">
+      ${breadcrumb('My orders')}
+      ${emptyState(
+        'Sign in to view your orders',
+        'Sign in to view your previous orders and track your deliveries.',
+        '', '', 'box',
+      )}
+      <div style="text-align:center;margin-top:20px">
+        <button class="primary-button" data-action="signin">Sign in to see your orders</button>
+      </div>
+    </div>
+  `);
+}
+
+// Show the signed-in shopper’s order history or an empty state.
 function ordersPage(orders) {
   return renderHTML(`<div class="shell">{{0}}<div class="page-heading"><div><h1>My orders</h1><p>Track deliveries and view receipts. Edit or cancel before preparation starts.</p></div><a href="#/shop" class="text-link">Keep shopping {{1}}</a></div>{{2}}</div>`,
     breadcrumb('My orders'),
@@ -71,6 +95,7 @@ function ordersPage(orders) {
         ),
   );
 }
+// Prefill editable delivery contact details from the selected placed order.
 function editOrderDialog(order) {
   openModal(
     'Edit delivery details',

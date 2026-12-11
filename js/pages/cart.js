@@ -1,4 +1,5 @@
-// pages/cart.js — FreshCart
+// Draws basket line items, the cost summary, and the basket dialog.
+// Reuse the same line item in checkout and hide editing controls there.
 function cartItem({ product: p, quantity }, editable = true) {
   return renderHTML(`<div class="cart-item">{{0}}<div><h3>{{1}}</h3><small>{{2}}{{3}}</small>{{4}}</div><div class="cart-item-price"><strong>{{5}}</strong>{{6}}</div></div>`,
     imageTag(p.image, p.name),
@@ -21,6 +22,7 @@ function cartItem({ product: p, quantity }, editable = true) {
     editable ? renderHTML(`<button data-action="remove" data-id="{{0}}">Remove</button>`, p.id) : '',
   );
 }
+// Use shared basket totals and the delivery fee so the amounts match checkout.
 function summaryLines() {
   const subtotal = cartSubtotal();
   return renderHTML(`<div class="summary-line"><span>Subtotal</span><strong>{{0}}</strong></div><div class="summary-line"><span>Delivery</span><strong>{{1}}</strong></div><div class="summary-line summary-total"><span>Total</span><strong>{{2}}</strong></div>`,
@@ -29,6 +31,23 @@ function summaryLines() {
     money(subtotal + deliveryFee()),
   );
 }
+// The full basket page uses the same rows and totals as the basket dialog.
+function cartPage() {
+  const rows = cartLines().map((line) => cartItem(line)).join('');
+  return renderHTML(`
+    <div class="shell section-space">
+      ${breadcrumb('Basket')}
+      <h1>Your basket</h1>
+      <div>${rows}</div>
+      <div class="cart-footer">
+        ${summaryLines()}
+        <button class="primary-button" data-action="checkout">Continue to checkout</button>
+      </div>
+    </div>
+  `);
+}
+
+// Show the current basket items and the next shopping or checkout action.
 function renderCart() {
   const lines = cartLines();
   const subtotal = cartSubtotal();

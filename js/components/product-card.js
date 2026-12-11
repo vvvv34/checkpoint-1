@@ -1,24 +1,28 @@
-// components/product-card.js — FreshCart
-function addControl(p) {
-  const qty = state.cart[p.id] || 0;
-  if (qty)
-    return renderHTML(`<div class="qty-control"><button data-action="decrement" data-id="{{0}}" aria-label="Remove one {{1}}">{{2}}</button><strong aria-live="polite">{{3}}</strong><button data-action="increment" data-id="{{4}}" aria-label="Add one {{5}}" {{6}}>{{7}}</button></div>`,
-      p.id,
-      escapeHTML(p.name),
-      icon('minus'),
-      qty,
-      p.id,
-      escapeHTML(p.name),
-      qty >= p.stock || qty >= 99 ? 'disabled' : '',
-      icon('plus'),
-    );
-  return renderHTML(`<button class="add-button" data-action="add" data-id="{{0}}" {{1}}><span>{{2}}</span>{{3}}</button>`,
-    p.id,
-    p.stock === 0 ? 'disabled' : '',
-    p.stock === 0 ? 'Out of stock' : 'Add to basket',
-    icon('plus'),
-  );
+// Builds grocery cards with price, stock, bookmark, and quantity controls.
+// Choose between the add button, the quantity stepper, and an unavailable state.
+function addControl(product) {
+  const quantity = state.cart[product.id] || 0;
+  if (quantity > 0) {
+    const name = escapeHTML(product.name);
+    const atLimit = quantity >= product.stock || quantity >= 99;
+    return renderHTML(`
+      <div class="qty-control">
+        <button data-action="decrement" data-id="${product.id}" aria-label="Remove one ${name}">${icon('minus')}</button>
+        <strong aria-live="polite">${quantity}</strong>
+        <button data-action="increment" data-id="${product.id}" aria-label="Add one ${name}"
+          ${atLimit ? 'disabled' : ''}>${icon('plus')}</button>
+      </div>
+    `);
+  }
+
+  const soldOut = product.stock === 0;
+  return renderHTML(`
+    <button class="add-button" data-action="add" data-id="${product.id}" ${soldOut ? 'disabled' : ''}>
+      <span>${soldOut ? 'Out of stock' : 'Add to basket'}</span>${icon('plus')}
+    </button>
+  `);
 }
+// Rebuild visible quantity controls after the basket changes.
 function refreshAddControls() {
   $$('[data-add]').forEach((el) => {
     const p = state.products.find((p) => p.id === Number(el.dataset.add));
@@ -36,32 +40,47 @@ function savedButton(p) {
     icon('heart'),
   );
 }
-function card(p) {
-  const discount =
-    p.old_price_cents > p.price_cents
-      ? Math.round((1 - p.price_cents / p.old_price_cents) * 100)
-      : 0;
-  return renderHTML(`<article class="product-card"><div class="product-topline"><small>{{0}}</small>{{1}}</div><a class="product-image-button" href="#/product/{{2}}">{{3}}</a><p class="product-unit"><span>{{4}}</span></p><div class="price-row"><span class="price">{{5}}</span>{{6}}</div><h3><a class="product-title" href="#/product/{{7}}">{{8}}</a></h3><div class="availability {{9}}">{{10}}</div><div data-add="{{11}}">{{12}}</div></article>`,
-    escapeHTML(p.category),
-    savedButton(p),
-    p.id,
-    imageTag(p.image, p.name),
-    escapeHTML(p.unit),
-    money(p.price_cents),
-    discount ? renderHTML(`<span class="old-price">{{0}}</span><span class="discount-badge">−{{1}}%</span>`, money(p.old_price_cents), discount) : '',
-    p.id,
-    escapeHTML(p.name),
-    p.stock ? '' : 'out',
-    p.stock ? `${icon('check')}In stock` : 'Currently unavailable',
-    p.id,
-    addControl(p),
-  );
+// Put the product fields beside the HTML elements that display them.
+function card(product) {
+  const productUrl = pageHref('/product/' + product.id);
+  const inStock = product.stock > 0;
+  const stockMessage = inStock ? icon('check') + 'In stock' : 'Currently unavailable';
+
+  let discountMarkup = '';
+  if (product.old_price_cents > product.price_cents) {
+    const discount = Math.round((1 - product.price_cents / product.old_price_cents) * 100);
+    if (discount > 0) {
+      discountMarkup = `
+        <span class="old-price">${money(product.old_price_cents)}</span>
+        <span class="discount-badge">−${discount}%</span>
+      `;
+    }
+  }
+
+  return renderHTML(`
+    <article class="product-card">
+      <div class="product-topline">
+        <small>${escapeHTML(product.category)}</small>
+        ${savedButton(product)}
+      </div>
+      <a class="product-image-button" href="${productUrl}">${imageTag(product.image, product.name)}</a>
+      <p class="product-unit"><span>${escapeHTML(product.unit)}</span></p>
+      <div class="price-row">
+        <span class="price">${money(product.price_cents)}</span>
+        ${discountMarkup}
+      </div>
+      <h3><a class="product-title" href="${productUrl}">${escapeHTML(product.name)}</a></h3>
+      <div class="availability ${inStock ? '' : 'out'}">${stockMessage}</div>
+      <div data-add="${product.id}">${addControl(product)}</div>
+    </article>
+  `);
 }
+// Write only the saved product IDs and refresh the affected buttons and counts.
 function toggleSaved(id) {
   const saved = savedProducts.includes(id);
   savedProducts = saved ? savedProducts.filter((p) => p !== id) : [...savedProducts, id];
   try {
-    localStorage.setItem('freshcart-saved', JSON.stringify(savedProducts));
+    localStorage.setItem(savedProductsKey, JSON.stringify(savedProducts));
   } catch {}
   $$(`[data-action="save-product"][data-id="${id}"]`).forEach((button) => {
     const p = state.products.find((p) => p.id === id);

@@ -1,21 +1,28 @@
-// cart-store.js — FreshCart
+// Manages basket quantities, delivery fees, and browser storage for the basket.
+// Join saved IDs and quantities with products from the current catalog.
 function cartLines() {
-  return Object.entries(state.cart)
-    .map(([id, quantity]) => ({
-      product: state.products.find((p) => p.id === Number(id)),
-      quantity,
-    }))
-    .filter((l) => l.product);
+  const lines = [];
+  for (const [id, quantity] of Object.entries(state.cart)) {
+    const product = state.products.find((item) => item.id === Number(id));
+    if (product) lines.push({ product, quantity });
+  }
+  return lines;
 }
+
 function cartSubtotal() {
-  return cartLines().reduce((sum, l) => sum + l.product.price_cents * l.quantity, 0);
+  let subtotal = 0;
+  for (const line of cartLines()) {
+    subtotal += line.product.price_cents * line.quantity;
+  }
+  return subtotal;
 }
+// Use the basket subtotal to decide whether the delivery fee applies.
 function deliveryFee() {
   return cartSubtotal() >= FREE_DELIVERY_CENTS ? 0 : DELIVERY_FEE_CENTS;
 }
 function saveCart() {
   try {
-    localStorage.setItem('freshcart-cart', JSON.stringify(state.cart));
+    localStorage.setItem(cartKey, JSON.stringify(state.cart));
   } catch {
     toast("Could not save the basket. Allow browser storage and try again.");
     return false;
@@ -35,10 +42,15 @@ function changeQuantity(id, delta) {
   const active = document.activeElement;
   const action = active?.dataset?.action;
   const parent = active?.closest('[data-add]');
-  if (!saveCart()) { state.cart = previousCart; updateHeader(); return false; }
+  // Restore the previous basket when browser storage rejects a write.
+  if (!saveCart()) {
+    state.cart = previousCart;
+    updateHeader();
+    return false;
+  }
   refreshAddControls();
-  if (state.modalMode === 'cart') renderCart();
   if (state.modalMode === 'cart') {
+    renderCart();
     const row = $$('[data-action="' + action + '"]').find(
       (button) => Number(button.dataset.id) === id && button.closest('#modal'),
     );
@@ -54,6 +66,7 @@ function changeQuantity(id, delta) {
   if (['/cart', '/checkout'].includes(currentRoute().path)) renderRoute(false);
   return true;
 }
+// After a successful catalog refresh, remove unavailable items and cap quantities at current stock.
 function reconcileCart() {
   const changes = [];
   for (const id of Object.keys(state.cart)) {

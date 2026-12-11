@@ -1,7 +1,9 @@
 <!doctype html>
+<!-- This page opens the demo checkout form. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <!-- Resolve shared JS, CSS, images, and route links from the project root. -->
     <base href="../" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#285447" />
@@ -14,12 +16,12 @@
     <link rel="stylesheet" href="./assets/css/bootstrap.min.css" />
     <link rel="stylesheet" href="./assets/css/style.css" />
     <link rel="stylesheet" href="./assets/css/storefront.css" />
+    <!-- Load shared dependencies and page renderers before app.js starts the storefront. -->
     <script defer src="./js/chart.umd.js"></script>
     <script defer src="./js/config.js"></script>
     <script defer src="./js/routes.js"></script>
     <script defer src="./js/render.js"></script>
     <script defer src="./js/utils.js"></script>
-    <script defer src="./js/demo-products.js"></script>
     <script defer src="./js/catalog.js"></script>
     <script defer src="./js/api.js"></script>
     <script defer src="./js/cart-store.js"></script>
@@ -112,7 +114,9 @@
         ></div
       >
     </header>
+    <!-- app.js updates the source status and shows Retry source when the catalog request fails. -->
     <section class="shell source-refresh" aria-label="Catalog source"><p id="catalog-status" role="status" aria-live="polite"></p><button id="catalog-retry" class="secondary-button" type="button" hidden>Retry source</button></section>
+    <!-- checkoutPage renders the delivery details and available windows after the shopper signs in. -->
 <main id="main" tabindex="-1"
       ><div class="shell initial-loading" role="status"
         ><span class="loader" aria-hidden="true"></span><p>Loading checkout…</p></div
@@ -152,6 +156,7 @@
         ></div
       ></footer
     >
+    <!-- The shared dialog hosts account, basket, and order actions. -->
     <dialog id="modal" aria-labelledby="modal-title"
       ><div class="modal-top"
         ><h2 id="modal-title"></h2

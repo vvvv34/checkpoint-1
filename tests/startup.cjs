@@ -1,10 +1,13 @@
+// Checks HTML entry points, deferred script URLs, and catalog startup through the static server.
 /* Verify real HTML script URLs and startup, rather than evaluating files by hand. */
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const { fetchGroceries }=require('./storefront-fixture.cjs');
 const {JSDOM,VirtualConsole}=require(process.env.FRESHCART_JSDOM_PATH||'jsdom');
 const base=process.env.FRESHCART_TEST_URL||'http://127.0.0.1:5050';
 (async()=>{
   const pages=['/index.html',...fs.readdirSync('pages').filter(name=>name.endsWith('.html')).map(name=>'/pages/'+name)];
+  // Check every HTML file and resolve script URLs using the document base.
   for(const page of pages){
     const response=await fetch(base+page);assert.equal(response.status,200,page);
     const html=await response.text();
@@ -15,10 +18,11 @@ const base=process.env.FRESHCART_TEST_URL||'http://127.0.0.1:5050';
     }
   }
   const errors=[];const virtualConsole=new VirtualConsole();virtualConsole.on('jsdomError',error=>errors.push(error.message));
+  // Check that home and products render from the real script files with a simulated API.
   for(const path of ['/','/pages/products.html']){
     const dom=await JSDOM.fromURL(base+path,{resources:'usable',runScripts:'dangerously',pretendToBeVisual:true,virtualConsole,beforeParse(w){
       w.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
-      w.fetch=(url,options)=>fetch(new URL(url,w.document.baseURI),options);
+      w.fetch=fetchGroceries;
     }});
     try{
       const end=Date.now()+10000;

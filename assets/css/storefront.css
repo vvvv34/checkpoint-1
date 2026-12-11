@@ -1,4 +1,5 @@
-/* FreshCart storefront and shared component styles. */
+/* Applies FreshCart’s storefront styling and overrides the shared base rules. */
+/* Set the colors and design tokens used by these overrides. */
 :root {
   --purple: #285447;
   --purple-dark: #193d32;
@@ -994,6 +995,7 @@
     padding-block: 30px;
   }
 }
+/* Fit the storefront and shopping controls on narrow phone screens. */
 @media (max-width: 520px) {
   .shell {
     width: calc(100% - 32px);
@@ -1313,7 +1315,7 @@
     font-size: 10px;
   }
 }
-/* Weekly delivery planner */
+/* Show bookings and remaining capacity together in the admin delivery planner. */
 .delivery-timezone {
   display: inline-flex;
   align-items: center;
@@ -1594,7 +1596,7 @@
     font-size: 12px;
   }
 }
-/* Catalog recommendation chat */
+/* Style the floating grocery assistant and its conversation area. */
 .chat-launcher {
   position: fixed;
   right: 24px;
@@ -1888,6 +1890,7 @@ h3 {
 .primary-button:hover {
   background: var(--purple-dark);
 }
+/* Lay out the homepage introduction next to the featured product. */
 .market-hero {
   display: grid;
   grid-template-columns: 1.1fr 1fr;
@@ -2526,7 +2529,7 @@ textarea:focus-visible {
   outline: 2px solid #477b5a;
   outline-offset: 4px;
 }
-/* Interaction and responsive access */
+/* Keep focus indicators and touch controls visible as the layout changes. */
 .route-loading {
   padding-block: 48px;
   min-height: 320px;
@@ -3157,7 +3160,7 @@ textarea:focus-visible {
   }
 }
 
-/* Dữ liệu nguồn API tách rõ khỏi giá/tồn kho cửa hàng đang dùng cho đơn demo. */
+/* Styles for the earlier version of the product source panel. */
 .source-product-panel { margin:32px 0; padding:26px; border:1px solid var(--border,#dfe5e2); border-radius:16px; background:#fff; }
 .source-product-panel h2 { margin:8px 0 12px; font-size:24px; }
 .source-product-content { display:grid; grid-template-columns:140px minmax(0,1fr); gap:24px; align-items:center; margin-top:22px; }
@@ -3165,7 +3168,7 @@ textarea:focus-visible {
 .source-product-content p { line-height:1.7; }
 @media(max-width:600px) { .source-product-content { grid-template-columns:1fr; } .source-product-panel { padding:20px; } }
 
-/* Trạng thái nguồn gọn, không đẩy ngang màn hình nhỏ. */
+/* Keep the DummyJSON status and retry control compact on every page. */
 .source-refresh { padding-block:12px; font-size:13px; color:#64756b; }
 .source-refresh p { margin:0; overflow-wrap:anywhere; }
 .source-refresh button { margin-top:8px; }

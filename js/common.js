@@ -1,4 +1,4 @@
-// common.js — FreshCart
+// Provides shared navigation, modal dialogs, account forms, and action feedback.
 function toast(message) {
   $('#toast').textContent = message;
   $('#toast').classList.add('visible');
@@ -14,6 +14,7 @@ function shopLink(category = '', q = '') {
 function categoryCount(category) {
   return state.products.filter((p) => p.category === category).length;
 }
+// Keep the header basket, account link, saved count, and department menu in sync.
 function updateHeader() {
   const count = cartLines().reduce((sum, l) => sum + l.quantity, 0);
   $('#cart-count').textContent = count;
@@ -56,6 +57,7 @@ function emptyState(
   );
 }
 let modalReturnFocus = null;
+// Set the dialog title and content and track which modal is currently active.
 function openModal(title, html, mode = '', wide = false) {
   if (!$('#modal').open) modalReturnFocus = document.activeElement;
   state.modalMode = mode;
@@ -113,6 +115,7 @@ function accountDialog() {
     'account',
   );
 }
+// Disable a button until its action completes to prevent duplicate clicks.
 async function runAction(button, fn) {
   if (button.disabled) return;
   button.disabled = true;
@@ -127,20 +130,6 @@ async function runAction(button, fn) {
 function formObject(form) {
   return Object.fromEntries(new FormData(form));
 }
-function formProduct(form, preserve = {}) {
-  const data = formObject(form);
-  return {
-    ...data,
-    price: data.price,
-    old_price: data.old_price || 0,
-    stock: Number(data.stock),
-    source_id: preserve.source_id || '',
-    source_price:
-      preserve.source_price ??
-      (preserve.source_price_cents != null ? (preserve.source_price_cents / 100).toFixed(2) : null),
-    source_currency: preserve.source_currency || '',
-  };
-}
 async function submitForm(form, fn, label = 'Saving…') {
   const button = $('button[type=submit]', form);
   if (button.disabled || !form.reportValidity()) return;
@@ -152,6 +141,7 @@ async function submitForm(form, fn, label = 'Saving…') {
   try {
     await fn();
   } catch (err) {
+    // Refresh prices and availability after a checkout conflict while retaining the draft.
     if (form.id === 'checkout-form' && err.status === 409) {
       captureCheckoutDraft();
       try {

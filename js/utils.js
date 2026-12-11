@@ -1,6 +1,7 @@
-// utils.js — FreshCart
+// Provides reusable icons, HTML escaping, product images, and display formatting.
 'use strict';
 
+// Keep SVG paths together so buttons and navigation can share the same icon names.
 const loadIconPaths = () => ({
   search: renderHTML(`<circle cx="10.8" cy="10.8" r="7.3"/><path d="m16.3 16.3 4.2 4.2"/>`),
   user: renderHTML(`<circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>`),
@@ -32,6 +33,7 @@ const icon = (name) =>
   renderHTML(`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24">{{0}}</svg>`, (paths ??= loadIconPaths())[name] || paths.bag);
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+// Encode special characters before placing text from the API or a form into HTML.
 const escapeHTML = (value) =>
   String(value ?? '').replace(
     /[&<>"']/g,
@@ -46,6 +48,7 @@ function hydrateIcons(root = document) {
     el.innerHTML = icon(el.dataset.icon);
   });
 }
+// Use the requested image and switch to the branded placeholder if it fails to load.
 function imageTag(src, alt, attributes = '') {
   return renderHTML(`<img src="{{0}}" alt="{{1}}" loading="lazy" {{2}} {{3}}>`,
     escapeHTML(src),
@@ -62,6 +65,7 @@ document.addEventListener(
   },
   true,
 );
+// Format a date-only delivery value without shifting the calendar day.
 function formatDelivery(date) {
   return new Date(`${date}T12:00:00+07:00`).toLocaleDateString('en-US', {
     weekday: 'short',

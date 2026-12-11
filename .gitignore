@@ -1,8 +1,14 @@
+# Keeps local environments, secrets, and generated files out of Git.
+
+# Python environments and bytecode created by local tools.
 .venv/
 __pycache__/
+# Local server settings may include the Groq API key.
 .env
 instance/
 *.pyc
+# macOS folder metadata.
 .DS_Store
 
+# npm dependencies installed on this machine.
 node_modules/

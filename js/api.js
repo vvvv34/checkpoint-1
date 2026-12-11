@@ -1,48 +1,36 @@
+// Connects the storefront to DummyJSON and handles browser-only accounts, orders, and delivery.
 const storeKey = 'freshcart-store-v1';
-const nextId = (rows) => rows.reduce((max, row) => Math.max(max, row.id), 0) + 1;
-const categories = Object.keys(categoryEmoji);
+function nextId(rows) {
+  let largestId = 0;
+  for (const row of rows) {
+    largestId = Math.max(largestId, row.id);
+  }
+  return largestId + 1;
+}
 
+// Restore demo activity and ignore product rows left by older app versions.
 function readStore() {
   const saved = localStorage.getItem(storeKey);
   if (saved) {
     let store;
     try { store = JSON.parse(saved); }
     catch { throw new HttpError('Saved store data is damaged. Your data has been kept; restore a valid backup before continuing.'); }
-    if (!store || typeof store !== 'object' || !['products', 'users', 'orders', 'slots'].every(key => Array.isArray(store[key])) ||
-        store.users.some(row => !row || !Number.isSafeInteger(row.id) || typeof row.email !== 'string' || typeof row.name !== 'string') ||
-        store.products.some(row => !row || !Number.isSafeInteger(row.id) || typeof row.name !== 'string' || !Number.isInteger(row.price_cents) || row.price_cents < 0 || !Number.isInteger(row.stock) || row.stock < 0)) {
+    if (!store || !['users', 'orders', 'slots'].every(key => Array.isArray(store[key])) ||
+        store.users.some(row => !row || !Number.isSafeInteger(row.id) || typeof row.email !== 'string' || typeof row.name !== 'string')) {
       throw new HttpError('Saved store data has an invalid structure. Your data has been kept; restore a valid backup.');
     }
-    if (store.catalogVersion !== 2) {
-      // Retain archived rows so existing orders can still return stock on cancellation.
-      for (const product of store.products) {
-        const seed = demoProducts[product.id - 1];
-        if (
-          seed &&
-          product.name === seed[0] &&
-          product.image === './assets/images/' + seed[3] + '.jpg'
-        ) {
-          product.active = false;
-        }
-      }
-      for (const product of originalCatalog) {
-        if (!store.products.some((row) => row.source_id && row.source_id === product.source_id)) {
-          store.products.push({ ...product, id: nextId(store.products) });
-        }
-      }
-      store.catalogVersion = 2;
-      localStorage.setItem(storeKey, JSON.stringify(store));
-    }
-    return store;
+    return { userId: store.userId, users: store.users, orders: store.orders, slots: store.slots };
   }
   return {
-    catalogVersion: 2,
     userId: null,
     users: [{ id: 1, name: 'FreshCart Admin', email: 'admin@freshcart.local', role: 'admin' }],
     orders: [],
     slots: [],
-    products: originalCatalog.map((product) => ({ ...product })),
   };
+}
+
+function saveStore(store) {
+  localStorage.setItem(storeKey, JSON.stringify(store));
 }
 
 function localDate(offset = 0) {
@@ -54,20 +42,27 @@ function localDate(offset = 0) {
   }).format(new Date(Date.now() + offset * 86400000));
 }
 
+// Generate three windows per day and count orders that still occupy a booking.
 function slotsFor(store) {
-  const dates = Array.from({ length: 7 }, (_, index) => localDate(index + 1));
-  return dates.flatMap((date) =>
-    ['09:00–12:00', '12:00–15:00', '15:00–18:00'].map((time, index) => {
-      const id = Number(date.replaceAll('-', '')) * 10 + index;
-      const capacity = store.slots.find((slot) => slot.id === id)?.capacity ?? 8;
+  const times = ['09:00–12:00', '12:00–15:00', '15:00–18:00'];
+  const slots = [];
+  for (let day = 1; day <= 7; day++) {
+    const date = localDate(day);
+    const dateId = Number(date.replaceAll('-', ''));
+    for (let index = 0; index < times.length; index++) {
+      const id = dateId * 10 + index;
+      const savedSlot = store.slots.find((slot) => slot.id === id);
+      const capacity = savedSlot?.capacity ?? 8;
       const booked = store.orders.filter(
         (order) => order.slot_id === id && order.status !== 'Cancelled',
       ).length;
-      return { id, date, time, capacity, booked };
-    }),
-  );
+      slots.push({ id, date, time: times[index], capacity, booked });
+    }
+  }
+  return slots;
 }
 
+// Use a per-account salt when hashing demo passwords and recovery codes.
 async function credentialHash(value, salt) {
   const encoder = new TextEncoder();
   const material = await crypto.subtle.importKey('raw', encoder.encode(value), 'PBKDF2', false, [
@@ -90,33 +85,24 @@ const publicUser = (user) =>
   user ? { id: user.id, name: user.name, email: user.email, role: user.role } : null;
 
 async function localRequest(path, method, data) {
-  if (path === '/api/catalog-sync' && method === 'POST') return syncSourceCatalog();
+  // Fetch the catalog before reading browser storage so product browsing works independently.
+  if (path === '/api/products' && method === 'GET') return { products: await fetchCatalog() };
   const store = readStore();
   const user = store.users.find((account) => account.id === store.userId);
-  function save(result) {
-    localStorage.setItem(storeKey, JSON.stringify(store));
-    return result;
-  }
   function requireUser() {
     if (!user) throw new HttpError('Please sign in to continue.', 401);
     return user;
   }
 
   if (path === '/api/session') {
-    return {
-      user: publicUser(user),
-      categories,
-      import_enabled: true,
-      catalog_provider: 'DummyJSON',
-    };
+    return { user: publicUser(user) };
   }
-  if (path === '/api/products')
-    return { products: store.products.filter((product) => product.active) };
   if (path === '/api/delivery-slots') return { slots: slotsFor(store) };
 
   if (path === '/api/auth/logout') {
     store.userId = null;
-    return save({});
+    saveStore(store);
+    return {};
   }
   if (path === '/api/auth/recovery-code') {
     requireUser();
@@ -126,8 +112,10 @@ async function localRequest(path, method, data) {
     const code = crypto.randomUUID();
     user.salt ??= crypto.randomUUID();
     user.recovery = await credentialHash(code, user.salt);
-    return save({ recovery_code: code });
+    saveStore(store);
+    return { recovery_code: code };
   }
+  // Use one account lookup for registration, recovery, and sign-in.
   if (path.startsWith('/api/auth/')) {
     const email = text(data, 'email', 254).toLowerCase();
     const password = accountPassword(data);
@@ -154,7 +142,8 @@ async function localRequest(path, method, data) {
       throw new HttpError('Email or password is incorrect.', 401);
     }
     store.userId = account.id;
-    return save({ user: publicUser(account), recovery_code: recoveryCode });
+    saveStore(store);
+    return { user: publicUser(account), recovery_code: recoveryCode };
   }
 
   if (path.startsWith('/api/admin/') && requireUser().role !== 'admin') {
@@ -169,9 +158,10 @@ async function localRequest(path, method, data) {
           .reverse(),
       };
     }
-    return save(placeLocalOrder(store, user, data));
+    return submitLocalCheckout(store, user, data);
   }
 
+  // Admins advance order status. Customers can edit or cancel their own placed orders.
   const orderMatch = path.match(/^\/api\/(admin\/)?orders\/(\d+)$/);
   if (orderMatch && method === 'PATCH') {
     requireUser();
@@ -191,15 +181,13 @@ async function localRequest(path, method, data) {
     } else {
       if (order.status !== 'Placed') throw new HttpError('Only placed orders can be changed.', 409);
       if (data.action === 'cancel') {
-        for (const item of order.items) {
-          store.products.find((product) => product.id === item.product_id).stock += item.quantity;
-        }
         order.status = 'Cancelled';
       } else {
         Object.assign(order, deliveryDetails(data));
       }
     }
-    return save({ success: true });
+    saveStore(store);
+    return { success: true };
   }
 
   const slotMatch = path.match(/^\/api\/admin\/delivery-slots\/(\d+)$/);
@@ -209,82 +197,12 @@ async function localRequest(path, method, data) {
     const capacity = integer(data.capacity, 'Capacity', slot.booked, 100);
     store.slots = store.slots.filter((row) => row.id !== slot.id);
     store.slots.push({ id: slot.id, capacity });
-    return save({ success: true });
+    saveStore(store);
+    return { success: true };
   }
   if (path === '/api/admin/summary') return localSummary(store);
   if (path === '/api/admin/import-preview')
     return { product: await fetchProduct(text(data, 'identifier', 2000)) };
-  if (path === '/api/admin/catalog-sync') {
-    let created = 0;
-    let updated = 0;
-    for (const product of await fetchCatalog()) {
-      const existing = store.products.find((row) => row.source_id === product.source_id);
-      const source = { source_price_cents: product.price_cents, source_currency: 'USD' };
-      if (existing) {
-        const { stock, price_cents, ...details } = product;
-        Object.assign(existing, details, source);
-        updated++;
-      } else {
-        store.products.push({
-          ...product,
-          ...source,
-          id: nextId(store.products),
-          active: true,
-          old_price_cents: 0,
-        });
-        created++;
-      }
-    }
-    return save({ created, updated });
-  }
-
-  const productMatch = path.match(/^\/api\/admin\/products(?:\/(\d+))?$/);
-  if (productMatch) {
-    const id = productMatch[1] ? Number(productMatch[1]) : nextId(store.products);
-    const existing = store.products.find((row) => row.id === id && row.active);
-    if (productMatch[1] && !existing) throw new HttpError('Product not found.', 404);
-    if (method === 'DELETE') {
-      existing.active = false;
-    } else {
-      const [
-        name,
-        category,
-        unit,
-        image,
-        price_cents,
-        old_price_cents,
-        stock,
-        description,
-        source_id,
-        source_price_cents,
-        source_currency,
-      ] = productValues(data, categories);
-      if (
-        source_id &&
-        store.products.some((row) => row.active && row.id !== id && row.source_id === source_id)
-      ) {
-        throw new HttpError('This product is already imported.', 409);
-      }
-      const product = {
-        id,
-        name,
-        category,
-        unit,
-        image,
-        price_cents,
-        old_price_cents,
-        stock,
-        description,
-        source_id,
-        source_price_cents,
-        source_currency,
-        active: true,
-      };
-      if (existing) Object.assign(existing, product);
-      else store.products.push(product);
-    }
-    return save({ id, success: true });
-  }
   throw new HttpError('This action is unavailable.', 404);
 }
 
@@ -313,11 +231,30 @@ function deliveryDetails(data) {
   return { name, address, phone: digits };
 }
 
-function placeLocalOrder(store, user, data) {
-  const checkout_token = text(data, 'checkout_token', 100);
-  const existing = store.orders.find(
-    (order) => order.user_id === user.id && order.checkout_token === checkout_token,
-  );
+// Recheck the live catalog before creating a demo order.
+async function submitLocalCheckout(store, user, data) {
+  const checkoutToken = text(data, 'checkout_token', 100);
+  // Return the original receipt if checkout retries with an already-used token.
+  const previous = findCheckoutOrder(store, user, checkoutToken);
+  if (previous) return { id: previous.id, repeated: true };
+  const products = await fetchCatalog();
+  // Read the latest account and order state after waiting for the network.
+  const latestStore = readStore();
+  if (latestStore.userId !== user.id) {
+    throw new HttpError('Please sign in to continue.', 401);
+  }
+
+  const order = placeLocalOrder(latestStore, user, data, checkoutToken, products);
+  if (!order.repeated) saveStore(latestStore);
+  return order;
+}
+
+function findCheckoutOrder(store, user, token) {
+  return store.orders.find((order) => order.user_id === user.id && order.checkout_token === token);
+}
+
+function placeLocalOrder(store, user, data, checkout_token, products) {
+  const existing = findCheckoutOrder(store, user, checkout_token);
   if (existing) return { id: existing.id, repeated: true };
   const details = deliveryDetails(data);
   const slot = slotsFor(store).find((row) => row.id === Number(data.slot_id));
@@ -329,27 +266,32 @@ function placeLocalOrder(store, user, data) {
   if (!Array.isArray(data.items) || !data.items.length || data.items.length > 100) {
     throw new HttpError('Choose between 1 and 100 products.');
   }
+  // Combine duplicate product IDs before comparing the total quantity against live stock.
   const quantities = new Map();
   for (const item of data.items) {
     const id = integer(item.product_id, 'Product ID', 1);
     const quantity = integer(item.quantity, 'Quantity', 1, 99);
-    quantities.set(id, integer((quantities.get(id) ?? 0) + quantity, 'Quantity', 1, 99));
+    const totalQuantity = (quantities.get(id) ?? 0) + quantity;
+    quantities.set(id, integer(totalQuantity, 'Quantity', 1, 99));
   }
-  const items = Array.from(quantities, ([product_id, quantity]) => {
-    const product = store.products.find((row) => row.id === product_id && row.active);
-    if (!product || product.stock < quantity)
+  const items = [];
+  let subtotal = 0;
+  for (const [productId, quantity] of quantities) {
+    const product = products.find((row) => row.id === productId);
+    if (!product || product.stock < quantity) {
       throw new HttpError('An item is out of stock. Update your basket.', 409);
-    // Chưa trừ kho: đợi kiểm tra đủ mọi dòng và tổng tiền.
+    }
+    // Copy receipt details so past orders still make sense after the catalog changes.
     const { name, unit, image, price_cents } = product;
-    return { product_id, quantity, name, unit, image, price_cents };
-  });
-  const subtotal_cents = items.reduce((sum, item) => sum + item.price_cents * item.quantity, 0);
-  const delivery_cents = subtotal_cents >= FREE_DELIVERY_CENTS ? 0 : DELIVERY_FEE_CENTS;
-  if (data.expected_total_cents !== undefined && data.expected_total_cents !== subtotal_cents + delivery_cents) {
+    items.push({ product_id: productId, quantity, name, unit, image, price_cents });
+    subtotal += price_cents * quantity;
+  }
+  const deliveryFee = subtotal >= FREE_DELIVERY_CENTS ? 0 : DELIVERY_FEE_CENTS;
+  const total = subtotal + deliveryFee;
+  // Ask shoppers to review the basket when the live total differs from the one shown.
+  if (data.expected_total_cents !== undefined && data.expected_total_cents !== total) {
     throw new HttpError('The total has changed. Review the updated basket before confirming again.', 409);
   }
-  // Tất cả kiểm tra đã qua; đơn và stock được ghi cùng một object storage.
-  for (const item of items) store.products.find(product => product.id === item.product_id).stock -= item.quantity;
   const id = nextId(store.orders);
   store.orders.push({
     id,
@@ -362,15 +304,16 @@ function placeLocalOrder(store, user, data) {
     substitution,
     checkout_token,
     items,
-    subtotal_cents,
-    delivery_cents,
-    total_cents: subtotal_cents + delivery_cents,
+    subtotal_cents: subtotal,
+    delivery_cents: deliveryFee,
+    total_cents: total,
     status: 'Placed',
     created_at: new Date().toISOString(),
   });
   return { id };
 }
 
+// Aggregate completed checkout data for the dashboard. Cancelled orders are excluded.
 function localSummary(store) {
   const orders = store.orders.filter((order) => order.status !== 'Cancelled');
   const products = new Map();
@@ -390,7 +333,7 @@ function localSummary(store) {
     orders: orders.length,
     revenue_cents: orders.reduce((sum, order) => sum + order.total_cents, 0),
     pending: orders.filter((order) => order.status !== 'Delivered').length,
-    low_stock: store.products.filter((product) => product.active && product.stock < 10).length,
+    low_stock: state.products.filter((product) => product.stock < 10).length,
     bestsellers: [...products.values()].sort((a, b) => b.quantity - a.quantity).slice(0, 5),
     daily: [...daily.keys()]
       .sort()
@@ -401,17 +344,22 @@ function localSummary(store) {
 
 async function api(path, method = 'GET', data = {}) {
   if (path === '/api/chat') return requestChat(data);
+  // Use the browser’s lock manager to serialize writes across tabs when available.
   if (method !== 'GET' && navigator.locks) {
     return navigator.locks.request(storeKey, () => localRequest(path, method, data));
   }
   return localRequest(path, method, data);
 }
 
+// Replace the in-memory catalog and check the saved basket against it.
 async function reloadProducts() {
   state.products = (await api('/api/products')).products;
+  state.catalogError = null;
+  state.categories = [...new Set(state.products.map((product) => product.category))];
   reconcileCart();
 }
 
+// Send a limited list of available groceries to the optional Node chat endpoint.
 async function requestChat({ message, history }) {
   const products = state.products.filter((product) => product.stock > 0).slice(0, 100);
   const response = await fetch('./api/chat', {
@@ -450,24 +398,4 @@ function accountPassword(data) {
     throw new HttpError('Enter a password up to 128 characters.');
   }
   return data.password;
-}
-async function syncSourceCatalog() {
-  const sourceProducts = await fetchCatalog();
-  // Đọc store sau khi fetch xong để không ghi đè đơn vừa đặt trong lúc chờ mạng.
-  const store = readStore();
-  for (const source of sourceProducts) {
-    const existing = store.products.find(product => product.source_id === source.source_id);
-    if (existing) {
-      // Giữ tên/giá/stock nội bộ và trạng thái quản trị; chỉ cập nhật dữ liệu nguồn.
-      existing.source_price_cents = source.price_cents;
-      existing.source_currency = 'USD';
-      existing.source_name = source.name;
-      existing.source_stock = source.stock;
-      existing.image = source.image;
-      existing.description = source.description;
-    } else store.products.push({ ...source, id: nextId(store.products), active: true, old_price_cents: 0,
-      source_price_cents: source.price_cents, source_currency: 'USD' });
-  }
-  localStorage.setItem(storeKey, JSON.stringify(store));
-  return { count: sourceProducts.length };
 }

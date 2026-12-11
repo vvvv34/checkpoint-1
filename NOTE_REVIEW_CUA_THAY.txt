@@ -1,5 +1,8 @@
 THẦY NOTE LẠI CHO EM
 
+Purpose: Historical teacher feedback on the previous storefront implementation.
+For the current DummyJSON-only catalog flow, see HUONG_DAN_BAT_DAU.txt.
+
 Thầy đã xem tiếp FreshCart. Hướng cửa hàng thực phẩm có khách hàng, quản trị,
 giỏ, đơn hàng và khung giờ giao là phù hợp. Bài đã nhiều phần hơn web basic,
 nên thầy giữ cấu trúc và chỉnh luồng chính cho rõ hơn, không thêm quản trị

@@ -1,6 +1,9 @@
+// Exercises customer shopping, checkout, order editing, cancellation, and account recovery.
 /* DOM integration checks for the localStorage storefront. */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const vm = require('node:vm');
+const { fetchGroceries, useHashNavigation } = require('./storefront-fixture.cjs');
 const { randomUUID, webcrypto } = require('node:crypto');
 const { JSDOM, VirtualConsole } = require(process.env.FRESHCART_JSDOM_PATH || 'jsdom');
 const base = process.env.FRESHCART_TEST_URL || 'http://127.0.0.1:5051';
@@ -29,14 +32,16 @@ w.HTMLDialogElement.prototype.close = function () {
 Object.defineProperty(w.crypto, 'randomUUID', { value: randomUUID });
 Object.defineProperty(w.crypto, 'subtle', { value: webcrypto.subtle });
 w.TextEncoder = TextEncoder;
-w.fetch = (url, options) => fetch(url, options);
-w.localStorage.setItem('freshcart-cart', JSON.stringify({ 1: 99, 999999: 1 }));
+w.fetch = fetchGroceries;
+// Start with a basket that includes an excessive quantity and an unavailable product.
+w.localStorage.setItem('freshcart-dummyjson-cart', JSON.stringify({ 16: 99, 999999: 1 }));
 const scripts = [
   ...fs.readFileSync('index.html', 'utf8').matchAll(/<script defer src="(\.\/js\/[^"]+)"/g),
 ]
   .map((match) => match[1])
   .filter((path) => !path.endsWith('chart.umd.js'));
-w.eval(scripts.map((path) => fs.readFileSync(path, 'utf8')).join('\n'));
+for (const path of scripts) vm.runInContext(fs.readFileSync(path, 'utf8'), dom.getInternalVMContext(), { filename: path });
+useHashNavigation(w);
 const $ = (selector) => w.document.querySelector(selector);
 const $$ = (selector) => [...w.document.querySelectorAll(selector)];
 async function waitFor(condition, label) {
@@ -79,8 +84,8 @@ async function route(path, condition) {
     $$('.trending-section .product-title').every((a) => !featured.includes(a.href)),
     'Home sections do not repeat products',
   );
-  click('[data-action="save-product"][data-id="1"]');
-  const save = $('[data-action="save-product"][data-id="1"]');
+  click('[data-action="save-product"][data-id="16"]');
+  const save = $('[data-action="save-product"][data-id="16"]');
   save.focus();
   save.click();
   assert.equal(w.document.activeElement, save, 'Saving retains focus');
@@ -90,12 +95,12 @@ async function route(path, condition) {
   $('#sort-select').value = 'price-high';
   $('#sort-select').dispatchEvent(new w.Event('change', { bubbles: true }));
   assert.match($('#active-filters').textContent, /In stock only/);
-  $('#search-input').value = 'Avocados';
+  $('#search-input').value = 'Apple';
   submit('#search-form');
-  await waitFor(() => $('#result-count').textContent === '1 product', 'new search');
+  await waitFor(() => $('#result-count')?.textContent === '1 product', 'new search');
   assert.equal($('#stock-filter').checked, false);
   assert.equal($('#sort-select').value, 'featured');
-  click('[data-action="add"][data-id="1"]');
+  click('[data-action="add"][data-id="16"]');
   click('#cart-button');
   click('[data-action="checkout"]');
   click('[data-action="auth-switch"]');
@@ -103,6 +108,7 @@ async function route(path, condition) {
     name: 'Flow Buyer',
     email: 'flow-buyer@example.com',
     password: 'FlowPass123!',
+    confirm_password: 'FlowPass123!',
   });
   submit('#auth-form');
   await waitFor(
@@ -130,6 +136,7 @@ async function route(path, condition) {
   assert.equal($('#checkout-form select').value, slot);
   assert.equal($('#checkout-form').dataset.token, token);
   const originalApi = w.api;
+  // Simulate a full delivery window and check that checkout preserves the draft.
   let conflict = true;
   w.api = async (path, method, data) => {
     if (path === '/api/orders' && method === 'POST' && conflict) {
@@ -170,7 +177,7 @@ async function route(path, condition) {
   await waitFor(() => $('.status-pill').textContent === 'Cancelled', 'cancelled order');
   assert.ok(!$('.order-card [data-action="edit-order"]'));
   await route('/shop', () => !!$('#shop-grid'));
-  click('[data-action="add"][data-id="1"]');
+  click('[data-action="add"][data-id="16"]');
   click('#account-button');
   click('[data-action="logout"]');
   await waitFor(() => !!$('.market-hero'), 'sign out');
@@ -180,6 +187,7 @@ async function route(path, condition) {
     !$('#modal').textContent.includes('FreshCart123!'),
     'No administrator credentials exposed',
   );
+  // Use the original recovery code to set a new password and rotate the code.
   click('[data-action="recover"]');
   fill('#recover-form', {
     email: 'flow-buyer@example.com',

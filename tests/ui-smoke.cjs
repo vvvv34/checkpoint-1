@@ -1,6 +1,9 @@
+// Exercises storefront navigation, filters, checkout, and admin pages in JSDOM.
 /* DOM integration checks for the localStorage storefront. */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const vm = require('node:vm');
+const { fetchGroceries, useHashNavigation } = require('./storefront-fixture.cjs');
 const { randomUUID, webcrypto } = require('node:crypto');
 const { JSDOM, VirtualConsole } = require(process.env.FRESHCART_JSDOM_PATH || 'jsdom');
 const base = process.env.FRESHCART_TEST_URL || 'http://127.0.0.1:5051';
@@ -29,13 +32,14 @@ w.HTMLDialogElement.prototype.close = function () {
 Object.defineProperty(w.crypto, 'randomUUID', { value: randomUUID });
 Object.defineProperty(w.crypto, 'subtle', { value: webcrypto.subtle });
 w.TextEncoder = TextEncoder;
-w.fetch = (url, options) => fetch(url, options);
+w.fetch = fetchGroceries;
 const scripts = [
   ...fs.readFileSync('index.html', 'utf8').matchAll(/<script defer src="(\.\/js\/[^"]+)"/g),
 ]
   .map((match) => match[1])
   .filter((path) => !path.endsWith('chart.umd.js'));
-w.eval(scripts.map((path) => fs.readFileSync(path, 'utf8')).join('\n'));
+for (const path of scripts) vm.runInContext(fs.readFileSync(path, 'utf8'), dom.getInternalVMContext(), { filename: path });
+useHashNavigation(w);
 const $ = (selector) => w.document.querySelector(selector);
 const $$ = (selector) => [...w.document.querySelectorAll(selector)];
 async function waitFor(condition, label) {
@@ -71,7 +75,7 @@ async function route(path, condition) {
   await waitFor(() => $$('#featured-grid .product-card').length === 4, 'homepage category tab');
   assert.equal(
     $('#featured-grid .product-card img').getAttribute('src'),
-    '/static/images/tomato.jpg',
+    'https://cdn.dummyjson.com/product-images/groceries/cucumber/1.webp',
     'Use the product image returned by the API directly',
   );
   assert.equal(
@@ -93,16 +97,17 @@ async function route(path, condition) {
   console.log(
     'PASS homepage, categories, keyboard focus, mobile menu state, dropdown keys, unchanged image URLs',
   );
+  // Check the shop grid and the way search and filtering update it.
   await route('/shop', () => !!$('#shop-grid'));
   assert.equal($$('#shop-grid .product-card').length, 16);
   assert.equal(w.document.activeElement.id, 'main', 'Route navigation focuses main content');
   assert.equal($('[data-nav=shop]').getAttribute('aria-current'), 'page');
   assert.equal($('#main').hasAttribute('aria-busy'), false);
   assert.equal($('#result-count').getAttribute('role'), 'status');
-  $('#search-input').value = 'avocado';
+  $('#search-input').value = 'apple';
   submit('#search-form');
   await waitFor(() => $$('#shop-grid .product-card').length === 1, 'search results');
-  assert.match($('#shop-grid').textContent, /Avocados/);
+  assert.match($('#shop-grid').textContent, /Apple/);
   $('#price-filter').value = '100';
   $('#price-filter').dispatchEvent(new w.Event('input', { bubbles: true }));
   assert.match($('#shop-grid').textContent, /No groceries found/);
@@ -110,7 +115,7 @@ async function route(path, condition) {
   click('[data-action="reset-filters"]');
   await waitFor(() => $$('#shop-grid .product-card').length === 16, 'filter reset');
   console.log('PASS search, price filters, empty state, reset');
-  click('[data-action="add"][data-id="1"]');
+  click('[data-action="add"][data-id="16"]');
   assert.equal($('#cart-count').textContent, '1');
   click('#cart-button');
   assert.ok($('#modal').open);
@@ -123,9 +128,11 @@ async function route(path, condition) {
     name: 'UI Test Buyer',
     email: 'ui-buyer@example.com',
     password: 'UITestPass123!',
+    confirm_password: 'UITestPass123!',
   });
   submit('#auth-form');
-  await waitFor(() => !!$('#checkout-form'), 'registration to checkout');
+  await waitFor(() => !!$('#checkout-form') && $('#modal-title').textContent === 'Save your recovery code', 'registration to checkout');
+  click('[data-action="close-modal"]');
   fill('#checkout-form', {
     name: 'UI Test Buyer',
     phone: '+84900123456',
@@ -135,7 +142,7 @@ async function route(path, condition) {
   submit('#checkout-form');
   await waitFor(() => !!$('.order-card'), 'placed order');
   assert.ok($('#modal').open, 'Order confirmation stays visible after navigation');
-  assert.match($('#modal').textContent, /is confirmed/);
+  assert.match($('#modal').textContent, /demo order is ready/);
   click('[data-action="close-modal"]');
   assert.equal($('#cart-count').textContent, '0');
   assert.match($('.order-card').textContent, /Placed/);
@@ -165,36 +172,18 @@ async function route(path, condition) {
   await waitFor(() => $('.status-pill')?.textContent === 'Preparing', 'order status updated');
   console.log('PASS admin dashboard and order fulfillment');
   await route('/admin/products', () => !!$('#admin-products-table'));
-  click('[data-action="edit-product"][data-id="1"]');
-  fill('#product-form', { name: 'Organic Hass Avocados', stock: '15', price: '3.59' });
-  submit('#product-form');
-  await waitFor(
-    () => !$('#modal').open && $('#admin-products-table').textContent.includes('$3.59'),
-    'product save',
-  );
-  click('[data-action="new-product"]');
-  fill('#product-form', {
-    name: 'UI Test Apples',
-    category: 'Fresh fruits',
-    unit: '1 pack',
-    price: '2.50',
-    stock: '5',
-    image: '/static/images/apple.jpg',
-    description: 'Fresh test apples',
-  });
-  submit('#product-form');
-  await waitFor(
-    () => $('#admin-products-table').textContent.includes('UI Test Apples'),
-    'create product',
-  );
-  const row = $$('#admin-products-table tr').find((r) => r.textContent.includes('UI Test Apples'));
-  row.querySelector('[data-action="archive-product"]').click();
-  click('[data-action="confirm-archive"]');
-  await waitFor(
-    () => !$('#admin-products-table').textContent.includes('UI Test Apples'),
-    'archive product',
-  );
-  console.log('PASS admin product edit, create, archive');
+  assert.match($('#admin-products-table').textContent, /Apple/);
+  assert.equal($('[data-action="edit-product"]'), null);
+  assert.equal($('[data-action="new-product"]'), null);
+  // Force an outage and verify that the admin page offers a retry instead of displaying saved products.
+  w.fetch = async () => { throw new Error('offline'); };
+  click('[data-action="refresh-catalog"]');
+  await waitFor(() => $('#main').textContent.includes('DummyJSON is unavailable'), 'source outage');
+  assert.equal($('#admin-products-table'), null);
+  w.fetch = fetchGroceries;
+  click('#catalog-retry');
+  await waitFor(() => !!$('#admin-products-table'), 'catalog retry');
+  console.log('PASS admin read-only catalog, source outage, and retry');
   await route('/admin/slots', () => !!$('.slot-capacity'));
   const capacity = $('.slot-capacity');
   capacity.elements.capacity.value = '12';
@@ -203,6 +192,7 @@ async function route(path, condition) {
     () => $('#toast').textContent === 'Delivery capacity updated.',
     'slot capacity save',
   );
+  // Check URL validation and the read-only product preview.
   await route('/admin/import', () => !!$('#import-form'));
   fill('#import-form', { identifier: 'https://example.com/16' });
   submit('#import-form');
@@ -212,32 +202,11 @@ async function route(path, condition) {
   );
   fill('#import-form', { identifier: '16' });
   submit('#import-form');
-  await waitFor(() => !!$('#import-save-form'), 'live DummyJSON preview');
+  await waitFor(() => !!$('#import-preview img'), 'DummyJSON preview');
   assert.match($('#import-preview img').src, /cdn\.dummyjson\.com/);
-  assert.equal($('#import-save-form').elements.name.value, 'Apple');
-  fill('#import-save-form', { stock: '10', price: '2.49' });
-  submit('#import-save-form');
-  await waitFor(
-    () => !!$('#admin-products-table') && $('#admin-products-table').textContent.includes('Apple'),
-    'save API product',
-  );
-  await route('/admin/import', () => !!$('#import-form'));
-  fill('#import-form', { identifier: '16' });
-  submit('#import-form');
-  await waitFor(() => !!$('#import-save-form'), 'existing API product preview');
-  assert.ok($('#import-save-form').dataset.id, 'Reimport targets the existing product');
-  assert.equal(
-    $('#import-save-form').elements.price.value,
-    '2.49',
-    'Reimport preserves the store price',
-  );
-  submit('#import-save-form');
-  await waitFor(() => !!$('#admin-products-table'), 'update existing API product');
-  const catalog = await w.api('/api/products');
-  assert.equal(catalog.products.filter((p) => p.source_id === 'dummyjson:16').length, 1);
-  console.log(
-    'PASS delivery capacity, API URL validation, live DummyJSON preview, API photo, and save',
-  );
+  assert.match($('#import-preview h3').textContent, /Apple/);
+  assert.equal($('#import-save-form'), null);
+  console.log('PASS delivery capacity, API URL validation, and read-only DummyJSON preview');
   assert.deepEqual(failures, [], 'No unhandled JavaScript errors');
   console.log('All DOM integration checks passed.');
   w.close();

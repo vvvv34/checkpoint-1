@@ -1,5 +1,8 @@
+// Checks keyboard, focus, and pending-message behavior for the grocery chat panel.
 /* Isolated DOM checks: no real AI requests, credentials, or database writes. */
 const fs = require('node:fs');
+const vm = require('node:vm');
+const { fetchGroceries } = require('./storefront-fixture.cjs');
 const assert = require('node:assert/strict');
 const { JSDOM } = require(process.env.FRESHCART_JSDOM_PATH || 'jsdom');
 const html = fs.readFileSync('index.html', 'utf8');
@@ -11,12 +14,13 @@ const dom = new JSDOM(html.replace(/<script[^>]*src="[^"]+"[^>]*><\/script>/g, '
 const w = dom.window;
 w.scrollTo = () => {};
 w.HTMLElement.prototype.scrollIntoView = () => {};
-w.fetch = (url, options) => fetch(url, options);
+w.fetch = fetchGroceries;
 let resolveReply;
 const scripts = [...html.matchAll(/<script defer src="(\.\/js\/[^"]+)"/g)]
   .map((match) => match[1])
   .filter((path) => !path.endsWith('chart.umd.js'));
-w.eval(scripts.map((path) => fs.readFileSync(path, 'utf8')).join('\n'));
+for (const path of scripts) vm.runInContext(fs.readFileSync(path, 'utf8'), dom.getInternalVMContext(), { filename: path });
+// Use a controllable reply so the test can close the panel while a request is pending.
 const localApi = w.api;
 w.api = (path, ...args) =>
   path === '/api/chat'
@@ -37,6 +41,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
   $('#chat-input').value = 'My next question';
   $('#chat-close').click();
   assert.equal(w.document.activeElement.id, 'chat-launcher');
+  // Complete the reply and check that it preserves the typed draft and existing focus.
   resolveReply();
   await tick();
   await tick();
